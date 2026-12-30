@@ -20,7 +20,15 @@
 
 ## 运行工程
 
-本仓库包含 UE 工程、C++ 源码、模型和贴图。运行编辑器需要 Windows、Unreal Engine 5.9、Visual Studio 的「使用 C++ 的游戏开发」工具及 Windows SDK、PowerShell 7、Git 和 Git LFS。已导入的场景可直接使用，无需先安装 Blender 或重新生成地图。
+本仓库包含 UE 工程、C++ 源码、模型和贴图。已导入的场景可直接使用，无需先安装 Blender 或重新生成地图。
+
+| 环境 | 版本与组件 |
+| --- | --- |
+| 引擎 | Windows x64，Unreal Engine 5.9 |
+| 编译器 | Visual Studio 的「使用 C++ 的游戏开发」工作负载。已实测 MSVC 14.50.35737 和 Windows SDK 10.0.26100.0 |
+| 命令行 | PowerShell 7、Git、Git LFS |
+
+如果编译日志提示 `UnrealBuildTool has banned the MSVC 14.51`，在 Visual Studio Installer 的「单个组件」中增装 MSVC 14.50 的 x64/x86 生成工具，选择 14.50.35723 或更新的 14.50 补丁版本。
 
 在 PowerShell 中执行以下命令。启动脚本使用 D 盘，默认引擎目录为 `D:\ExtensionApp\ue\UE_5.9`。如果安装位置不同，先设置当前窗口的 `$env:YIZHONG_UE_ROOT`，指向包含 `Engine` 子目录的 UE 5.9 安装目录。
 
