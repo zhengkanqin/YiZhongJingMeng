@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>一中惊梦 · 枝江一中 | UE 5.9 游戏首页与校园复原记录</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#1f3430;--dark:#123f38;--green:#206052;--mint:#c5dfcd;--paper:#f7f5ed;--flat:#efede4;--dim:#536961;--line:#cdd4c9;--gold:#986033;--accent:#f5d995;--rust:#a34a31;--serif:STSong,"Songti SC","Source Han Serif SC",SimSun,serif;--max:1184px}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.75 "Microsoft YaHei UI","PingFang SC",sans-serif}
+html{scroll-behavior:smooth;scroll-padding-top:86px}
+img{max-width:100%;display:block}
+a{color:var(--green);text-underline-offset:5px;text-decoration-thickness:1px;text-decoration-color:#8ba198}
+a:hover{color:var(--rust)}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #c97433;outline-offset:4px}
+button{font:inherit;cursor:pointer;color:inherit;border:0;background:transparent;padding:0}
+h1,h2,h3,p,figure,blockquote{margin:0}
+h1,h2,h3{font-family:var(--serif);font-weight:bold;line-height:1.32}
+code,kbd{font: .93em/1.58 Consolas,"Microsoft YaHei UI",monospace;overflow-wrap:anywhere}
+code{color:#1f5647}
+kbd{display:inline-block;min-width:26px;text-align:center;background:#fffcf5;border:1px solid #b2bcb0;box-shadow:0 2px #b2bcb0;padding:0 .4em;border-radius:5px;color:var(--dark);font-weight:600}
+.frame{max-width:var(--max);width:89%;margin:auto}
+.topbar{background:rgba(247,245,237,.97);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
+.navline,.brand,.navline nav,.title-line,.pager,.dotrow,.folio,.caption,.strip,.footer>div,.arrow-set,.keyguide{display:flex;align-items:center}
+.navline,.title-line,.caption,.strip,.footer>div,.pager{justify-content:space-between}
+.navline{min-height:70px;gap:14px}
+.brand{color:var(--dark);text-decoration:none;gap:14px;font:700 20px/1.1 var(--serif);letter-spacing:.09em;white-space:nowrap}
+.emblem{width:34px;height:40px}
+.navline nav{gap:clamp(16px,3vw,42px);flex-wrap:wrap}
+.navline nav a{color:var(--ink);font-size:14px;text-decoration:none}
+.navline nav a:hover,.navline nav a.here{color:var(--rust);text-decoration:underline;text-underline-offset:8px}
+.eyebrow,.num,.tiny,.folio,.credit,.figid,.sub{font:600 11px/1.55 "Segoe UI",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.15em}
+.strip{gap:30px;background:var(--dark);color:#f1f2e9;padding:25px clamp(22px,3.2vw,46px)}
+.strip b{font-size:18px;color:var(--accent);white-space:nowrap}
+.strip code{color:white}
+.strip p{font-size:15px;line-height:1.9}
+.strip a{font-size:14px;white-space:nowrap;color:#fff;text-decoration-color:#b7d3bc}
+.section{padding:clamp(53px,6vw,88px) 0;border-bottom:1px solid var(--line)}
+.title-line{gap:32px;align-items:end;margin-bottom:30px}
+.title-line p,.lead{color:var(--dim);font-size:15px;max-width:500px;line-height:1.9}
+.num,.sub,.tiny,.figid{color:var(--gold)}
+.num{display:block;margin-bottom:11px;text-transform:uppercase}
+h2{font-size:clamp(30px,3vw,46px);letter-spacing:.039em}
+h3{font-size:23px;letter-spacing:.015em}
+.checknav,.chapters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.checknav button,.chapters button{padding:8px 19px;border-radius:3px;font-size:15px;background:#ebece3;border:1px solid transparent}
+.checknav button[aria-pressed="true"],.chapters button[aria-pressed="true"]{background:var(--dark);color:#fff}
+.checknav button:hover,.chapters button:hover{border-color:#839d86}
+.feature{display:grid;grid-template-columns:minmax(0,2.13fr) minmax(285px,1fr);gap:0;background:#e9ece1;align-items:stretch}
+.photo{display:block;position:relative;cursor:zoom-in;width:100%;overflow:hidden;background:#1f3531}
+.photo img{width:100%;height:100%;aspect-ratio:16/9;object-fit:cover;transition:transform .5s}
+.photo:hover img{transform:scale(1.024)}
+.expand{position:absolute;bottom:14px;right:14px;width:34px;height:34px;background:#0c262499;border:1px solid #ffffffe0;color:#fff;line-height:30px;font-size:22px;border-radius:2px}
+.feature .photo img{position:absolute;inset:0}
+.feature .photo{min-height:390px}
+.notes{display:flex;flex-direction:column;align-items:flex-start;padding:clamp(21px,2.6vw,36px);gap:13px}
+.notes h3{font-size:clamp(25px,2.1vw,33px)}
+.notes p{font-size:15px;color:#334e46}
+.notes .view{font-size:14px;color:var(--dim);margin-top:auto;padding-top:4px}
+.notes a{font-size:14px}
+.tag{font-size:12px;letter-spacing:.07em;color:var(--rust);font-weight:600}
+.muted{color:var(--dim);font-size:14px;line-height:1.8}
+.caption{gap:14px;margin-top:14px;font-size:13px;color:var(--dim)}
+.arrow-set{gap:8px}
+.arrow-set button,.pager .arrow{font:400 26px/1.25 "Segoe UI",sans-serif;width:42px;height:39px;border:1px solid #a7b4a9;border-radius:3px}
+.arrow-set button:hover,.pager .arrow:hover{background:var(--dark);color:var(--paper)}
+.arrow-set>span{padding:0 6px;white-space:nowrap;font:14px/1.4 Consolas,monospace}
+.audit-list{display:grid;grid-template-columns:1fr 1fr;gap:8px 36px;margin-top:34px}
+.audit-list article{border-top:1px solid var(--line);padding:18px 0 0}
+.audit-list h3{font-size:20px;margin:5px 0 8px}
+.audit-list p,.card p,.card li{font-size:15px;color:var(--dim)}
+.audit-list article a{display:inline-block;margin:9px 17px 0 0;font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);padding:28px 0;border:solid var(--line);border-width:1px 0;margin:26px 0 15px}
+.stat{padding-inline:13%;border-right:1px solid var(--line)}
+.stat:first-child{padding-left:0}
+.stat:last-child{border:0}
+.stat b{font:500 clamp(37px,4.5vw,64px)/1 Cambria,Georgia,serif;color:var(--green);letter-spacing:-.025em}
+.stat span{font-size:14px;display:block;margin-top:8px}
+.album-wrap{margin-top:32px}
+.pager{gap:16px;margin-bottom:18px}
+.chapters{margin:0;gap:8px}
+.chapters button{padding:8px 15px}
+.album{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 18px;margin-block:10px 20px}
+.album .photo img{width:100%;height:auto}
+.album figcaption{display:flex;align-items:center;gap:10px;margin-top:12px;font-weight:600;font-size:16px}
+.album .figid{color:var(--green);letter-spacing:0;font-size:13px;margin-left:auto;font-weight:400}
+.album .note{font-size:14px;line-height:1.7;color:var(--dim);margin-top:8px}
+.paperbox{background:#eee9dc;padding:21px 26px;margin:25px 0 0;display:grid;grid-template-columns:122px auto;align-items:start;gap:17px;font-size:15px}
+.paperbox b{color:var(--gold)}
+.grid{display:grid;gap:24px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.card h3{margin:10px 0 12px}
+.card ul{padding-left:1.3em}
+.keyguide{gap:12px;margin:26px 0 0}
+.keyguide b{color:var(--green);font-size:14px}
+.table{width:100%;border-collapse:collapse;background:transparent;margin:21px 0 0;table-layout:auto}
+.table th,.table td{border-bottom:1px solid var(--line);text-align:left;vertical-align:top;padding:14px 13px;font-size:15px;overflow-wrap:anywhere}
+.table th{font-size:13px;letter-spacing:.08em;color:var(--green);background:#ebece3}
+.table td:first-child{min-width:105px;font-weight:600}
+.tech{background:#e9ede4;padding:clamp(20px,3.25vw,50px);margin-top:31px}
+details{border-bottom:1px solid #bfcdbd}
+details:last-child{border:0}
+summary{cursor:pointer;padding:18px 12px 18px 1px;font-size:17px;font-weight:600;color:var(--dark)}
+details[open]{padding-bottom:27px}
+details[open] summary{color:var(--gold)}
+details .table th{background:#d8e2d5}
+.callout{background:#f7f6ef;padding:17px 22px;margin:19px 0 0;font-size:15px;border-left:3px solid var(--green)}
+.callout strong{padding-right:8px}
+.gold{border-color:var(--gold)}
+.sourcegrid{counter-reset:links;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 35px}
+.sourcegrid article{position:relative;counter-increment:links;border-top:1px solid var(--line);padding:17px 0 19px 36px}
+.sourcegrid article:before{content:counter(links,decimal-leading-zero);position:absolute;top:19px;left:0;font:italic 17px Cambria,serif;color:var(--gold)}
+.sourcegrid a{font-weight:600;font-size:15px}
+.sourcegrid p{font-size:14px;color:var(--dim);margin-top:4px}
+.footer{background:var(--dark);color:#eef2eb;padding:25px 0;font-size:14px}
+.footer a{color:var(--accent);white-space:nowrap}
+.footer>div{gap:24px}
+dialog{background:#0b1d19;border:0;color:white;padding:0;max-width:min(95vw,1580px);width:fit-content;max-height:96vh}
+dialog::backdrop{background:rgba(6,18,15,.89)}
+dialog img{width:auto;max-width:95vw;max-height:83vh;object-fit:contain}
+dialog .caption{margin:0;padding:13px 19px;color:white;font-size:15px}
+dialog button{font-size:16px;color:#fff2c7}
+[hidden]{display:none!important}
+@media(max-width:1040px){
+.feature{grid-template-columns:1fr}.feature .photo{min-height:0}.feature .photo img{position:static}
+.notes{display:grid;grid-template-columns:minmax(180px,1fr) 2fr;gap:9px 34px}.notes p{grid-column:2;grid-row:auto}.notes .view{grid-column:1;grid-row:3}.notes .tag,.notes h3{grid-column:1}.notes h3{grid-row:2}.notes .description{grid-row:1 / span 2}.notes .detail{grid-row:3 / span 2}.notes .ref{grid-column:1;grid-row:4}
+.navline nav{gap:18px}.title-line p{max-width:48%}
+.chapters button{font-size:14px;padding:8px 11px}
+}
+@media(max-width:760px){
+html{scroll-padding-top:100px}.frame{width:90%}
+.navline{padding:12px 0;flex-wrap:wrap;gap:9px}.brand{font-size:17px}.emblem{width:25px;height:27px}
+.navline nav{width:100%;gap:8px;justify-content:space-between}
+.navline nav a{font-size:13px}
+.strip{gap:8px;align-items:start;flex-direction:column;padding:20px}.strip.frame{width:100%}
+.section{padding:42px 0}.title-line{flex-direction:column;align-items:start;gap:13px;margin-bottom:20px}.title-line p{max-width:none}.checknav{gap:6px}.checknav button{padding:8px 10px;font-size:14px}
+.notes{display:flex;gap:12px;padding:20px}
+.caption{align-items:start;flex-wrap:wrap;gap:10px}
+.grid,.sourcegrid,.audit-list{grid-template-columns:1fr}
+.audit-list{gap:18px;margin-top:23px}
+.stats{grid-template-columns:repeat(2,1fr);row-gap:22px;padding:16px 0}.stat{padding:0 17px}.stat:nth-child(odd){padding-left:0}.stat:nth-child(even){border:0}
+.album{grid-template-columns:repeat(2,minmax(0,1fr));gap:17px 12px}
+.album figcaption{font-size:14px;gap:6px;flex-wrap:wrap}
+.album .note{font-size:13px}.album .figid{display:none}
+.chapters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:1;gap:5px}.chapters button{font-size:13px;padding:8px 2px}.pager{gap:8px}.pager .arrow{width:30px;font-size:20px}
+.expand{bottom:6px;right:6px;width:28px;height:28px;line-height:25px;font-size:18px}
+.paperbox{display:block;padding:17px 18px}.paperbox b{display:block;margin-bottom:7px}
+.table th,.table td{padding:9px 5px;font-size:13px}.table td:first-child{min-width:60px}.tech{padding:15px}.callout{font-size:14px;padding:14px}
+.tech .table,.tech .table tbody,.tech .table tr,.tech .table td{display:block}.tech .table td{border:none;padding:1px 0;font-size:14px}.tech .table tr{padding:8px 0;border-bottom:1px solid var(--line)}.tech .table tr:first-child{display:none}
+.footer{font-size:12px}.keyguide{display:block}
+}
+@media(max-width:420px){.pager .arrow{display:none}.navline nav a{font-size:12px}.checknav button{font-size:13px}.album figcaption{font-size:13px}.table td{font-size:12px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.photo img{transition:none}}
+@media print{.topbar,.headline a,.pager,.checknav,.expand,dialog,.footer,.arrow-set{display:none}.section{break-inside:avoid}.frame{width:98%}.feature{display:block}.feature .photo img{position:static}.notes{display:block}}
+.topbar{background:#0e1214f7;border-bottom:1px solid #dbc19740}
+.navline nav a{color:#d7d2c6}.navline nav a:hover,.navline nav a.here,.brand:hover{color:var(--accent)}
+.brand{color:#fff;gap:10px;font:23px/1.15 STXingkai,KaiTi,SimSun,serif;letter-spacing:.1em}
+.emblem{width:28px;height:29px}
+.dream{background:#0b0f11;color:#eee7d7}
+.cover{display:block;width:min(100%,1280px);margin:auto;cursor:zoom-in}
+.cover img{width:100%;height:auto}
+.headline{padding:19px 0 22px;display:flex;justify-content:space-between;align-items:center;gap:30px}
+.headline h1{font:500 clamp(19px,2vw,27px)/1.5 STKaiti,KaiTi,var(--serif);letter-spacing:.09em;text-shadow:none;margin:0;color:#fff}
+.headline p{font-size:14px;color:#cbc5b7;line-height:1.8}
+.headline a{white-space:nowrap;border:1px solid #b39262;color:#edd8aa;padding:9px 23px;font-size:14px;text-decoration:none}
+.headline a:hover{background:#ead5aa;color:#111}
+.strip{background:#262b2c}
+.gallery{margin:28px 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+.gallery img{width:100%;aspect-ratio:16/9;object-fit:contain}
+.gallery .photo:hover img{transform:none}.gallery figure{min-width:0}
+.gallery figcaption{font:500 16px/1.6 var(--serif);margin:10px 0 0;text-align:center;color:var(--dim)}
+@media(max-width:760px){
+.headline{align-items:flex-start;padding:16px 0 22px;gap:13px;flex-direction:column}
+.headline a{padding:7px 15px}.headline p{font-size:13px}.gallery{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body id="top">
+<header class="topbar"><div class="frame navline"><a class="brand" href="#top"><img class="emblem" src="../../UE/ZhijiangCampus/Build/Windows/Application.ico" alt="">一中惊梦</a><nav><a href="#evidence">场景核对</a><a href="#album">实机相册</a><a href="#rooms">空房间</a><a href="#plan">操作</a><a href="#sources">资料</a></nav></div></header>
+<div class="dream">
+<button class="cover" data-ui aria-label="放大游戏首页"><img src="讨论_assets/evening.webp" width="1600" height="900" alt="一中惊梦游戏首页，白色水墨题字与雨夜的枝江中学校门"></button>
+<div class="frame headline"><div><h1>枝江一中 · 一中惊梦</h1><p>UE 5.9　/　Windows 版本 0.3.0　/　游览模式已开放。逃杀、爆破和恐怖模式仅保留入口。</p></div>
+<a href="../../一中惊梦.cmd">一中惊梦.cmd　↗</a></div></div>
+<div class="strip frame"><b>从校门开始</b><p>在工程目录双击 <code>一中惊梦.cmd</code>，选择「游览模式」。首次从校门出发，再次进入会回到上次选择的地点。按 <code>M</code> 翻到相册第 4 页，可以看石背、后阶和化学实验室。</p><a href="#plan">查看操作 ↓</a></div>
+<main class="frame">
+<section class="section" id="evidence"><div class="title-line"><div><span class="num">01 / 场景核对</span><h2>从校门到文华楼</h2></div><p>首页的雨夜校门是参考游戏场景创作的插画。下方用游览模式的实景渲染对照照片、模型与校友回忆。</p></div>
+<div class="checknav" role="group" aria-label="核对场景"><button data-feature-tab="0" aria-pressed="true">01 校训石正面</button><button data-feature-tab="1" aria-pressed="false">02 石背「唤醒」</button><button data-feature-tab="2" aria-pressed="false">03 主楼后阶</button><button data-feature-tab="3" aria-pressed="false">04 化学实验室</button><button data-feature-tab="4" aria-pressed="false">05 门廊与楼牌</button><button data-feature-tab="5" aria-pressed="false">06 三楼会议室</button></div>
+<div class="feature" id="feature"><button class="photo" data-feature="0" aria-label="查看校训石正面"><img src="讨论_assets/inscription.webp" alt="校训石正面"><span class="expand">↗</span></button><button class="photo" data-feature="1" aria-label="查看石背「唤醒」"><img src="讨论_assets/awaken.webp" alt="石背「唤醒」"><span class="expand">↗</span></button><button class="photo" data-feature="2" aria-label="查看主楼后阶"><img src="讨论_assets/side-steps.webp" alt="主楼后阶"><span class="expand">↗</span></button><button class="photo" data-feature="3" aria-label="查看化学实验室"><img src="讨论_assets/chemistry.webp" alt="化学实验室"><span class="expand">↗</span></button><button class="photo" data-feature="4" aria-label="查看门廊与楼牌"><img src="讨论_assets/porch.webp" alt="门廊与楼牌"><span class="expand">↗</span></button><button class="photo" data-feature="5" aria-label="查看三楼会议室"><img src="讨论_assets/meeting.webp" alt="三楼会议室"><span class="expand">↗</span></button><div class="notes"><div class="feature-note" data-feature-note="0" ><span class="tag">旧照可辨 · 校训文字</span><h3>进校看八个字</h3><p class="description">从校门望向文华楼，四列红字从右向左读作「人本、和谐、至善、日新」。旧照里，主楼的穹顶正好在石头上方。</p><p class="detail">按照片调整了石头上缘、横向石纹和低矮花坛。八个字重新排刻，左侧小落款在照片里太模糊，暂时留空。</p><span class="view">第 1 页 · 2　校训石</span><a href="https://www.newton.com.tw/wiki/%E6%9E%9D%E6%B1%9F%E4%B8%80%E4%B8%AD">看雪景旧照与校训</a></div><div class="feature-note" data-feature-note="1" hidden><span class="tag">校友指认 · 原作笔迹</span><h3>从广场回头</h3><p class="description">绕过花坛再回头，背面是「唤醒」。原模型已有这两字的笔画，调整了朝向和比例，让它们从广场一侧读起来是正的。</p><p class="detail">再抬头能看到牌坊背面的「楚才斯盛」。这四个字见于 2008 年的校园报道。</p><span class="view">第 4 页 · 1　唤醒石背面</span><a href="https://news.sina.com.cn/s/2008-04-10/150015330161.shtml">核对牌坊背面的题字</a></div><div class="feature-note" data-feature-note="2" hidden><span class="tag">校友指认 · 坡向与级数待核</span><h3>穿楼之后，有一段落差</h3><p class="description">主楼门厅连通前后。现在从后门出来，正中是七级往下的宽石阶，两边是坡道，走到低处再回望主楼。</p><p class="detail">从门厅到后路暂取约 1 米高差。能核实的是这里有坡、有台阶，坡向、级数、扶手和排水沟都是暂定。</p><span class="view">第 4 页 · 2　主楼后阶</span><a href="#assumptions">查看待核对的高差</a></div><div class="feature-note" data-feature-note="3" hidden><span class="tag">楼层由校友指认 · 旧图可辨</span><h3>一楼那间实验室</h3><p class="description">找到了枝江一中的实验室旧照。照片中每排深色台面之间都有白色水槽、高弯水龙头和木制试管架，墙上是一块绿黑板。</p><p class="detail">一楼的位置按回忆确定。面向文华楼时暂放在右手边靠近中厅的一间。课桌排列、器材数量和左右位置待核。</p><span class="view">第 4 页 · 3　化学实验室</span><a href="https://www.jendow.com.tw/wiki/%E6%9E%9D%E6%B1%9F%E4%B8%80%E4%B8%AD">看学校旧图集</a></div><div class="feature-note" data-feature-note="4" hidden><span class="tag">2025 年照片 · 入口细节</span><h3>抬头读「文华楼」</h3><p class="description">门廊上方的深色横匾从右往左读。按广场照片补上两侧石狮、低花池、苏铁和二层外廊的浅色栏杆。</p><p class="detail">从左右楼梯上二楼，两扇门都能走到外廊。照片能看见栏杆与门窗，楼梯内部走法依据模型推定。</p><span class="view">第 2 页 · 6　文华楼</span><a href="https://news.hubeidaily.net/mobile/c_3677644.html">看正门与广场照片</a></div><div class="feature-note" data-feature-note="5" hidden><span class="tag">2017 年文字 · 活动照片</span><h3>三楼的一张长桌</h3><p class="description">报道里直接写到了文华楼三楼会议室。沿着横廊走进去，可以看见深色的椅子、长桌、杯子和木饰面。</p><p class="detail">会议室的楼层有出处。具体开间、窗户方向、桌边座次和墙面文字仍按可用空间布置。</p><span class="view">第 6 页 · 1　三楼会议室</span><a href="https://www.gx211.cn/news/2017113/n0035427996.html">查阅三楼会议室的记录</a></div></div></div>
+<div class="audit-list"><article><img src="讨论_assets/front.webp" alt="文华楼正面实机画面"><h3>楼前的校训石与石狮</h3><p>主楼入口补回两侧石狮、门廊花池、苏铁和金色灯柱。石头正面朝校门，四列校训从右向左读。文字位置已按旧照重排。</p><a href="https://news.hubeidaily.net/mobile/c_3677644.html">湖北日报的入口照片</a></article><article><img src="讨论_assets/side-steps.webp" alt="主楼后阶实机画面"><h3>楼后的落差</h3><p>主楼后面保留了有坡度的高差。当前游戏按七级宽石阶、两侧坡道、扶手和排水沟做成约一米的下行段。级数、坡向和具体标高仍是待核项，页面不会把它写成实测数据。</p><a href="#assumptions">查看暂定项</a></article><article><img src="讨论_assets/chemistry.webp" alt="一楼化学实验室实机画面"><h3>一楼实验室</h3><p>旧图中能看到黑色台面、白色水槽、高弯水龙头和木制试管架。找不到一楼房间的现成平面图，所以先把文华楼一楼靠右的一间做成可进入的化学实验室。</p><a href="https://www.jendow.com.tw/wiki/%E6%9E%9D%E6%B1%9F%E4%B8%80%E4%B8%AD">对照实验室旧图集</a></article><article><img src="讨论_assets/meeting.webp" alt="三楼会议室实机画面"><h3>三楼会议室</h3><p>2017 年报道明确写到文华楼三楼会议室。游戏里放入深色长桌、椅子和木饰面，开间与窗向仍按楼内可用空间推定。</p><a href="https://www.gx211.cn/news/2017113/n0035427996.html">查看会议室报道</a></article></div>
+<div class="paperbox"><b>校对原则</b><span>校训石正面八个字采用旧照与公开校训互证。石背「唤醒」采用校友回忆和原模型字形。后阶的存在与高差来自用户指认，七级和约一米只是可玩的第一版参数。任何照片无法支持的房间编号、门窗方向和新建区域，都在页内写成推定。</span></div></section>
+<section class="section" id="album"><div class="title-line"><div><span class="num">02 / 实机相册</span><h2>三十六个可以走到的地方</h2></div><p>缩略图取自 UE 5.9 的游览地图。点图可放大，按章节翻看，每张图下保留地点名和路线提示。</p></div>
+<div class="stats"><div class="stat"><b>36</b><span>相册地点</span></div><div class="stat"><b>107</b><span>网格组</span></div><div class="stat"><b>39</b><span>材质</span></div><div class="stat"><b>0</b><span>人物与车辆</span></div></div>
+<div class="album-wrap"><div class="pager"><button class="arrow" data-page="-1" aria-label="上一页">‹</button><div class="chapters"><button data-page="0" aria-pressed="true">旧日片段</button><button data-page="1" aria-pressed="false">教学楼里</button><button data-page="2" aria-pressed="false">放学路上</button><button data-page="3" aria-pressed="false">重走校园</button><button data-page="4" aria-pressed="false">窗里窗外</button><button data-page="5" aria-pressed="false">拾级而上</button></div><button class="arrow" data-page="1" aria-label="下一页">›</button></div><div class="album">
+<figure class="album-card" data-chapter="0"><button class="photo" data-album="0" aria-label="放大校门广场"><img src="讨论_assets/gate.webp" alt="校门广场"><span class="expand">↗</span></button><figcaption><kbd>1</kbd>校门广场<span class="figid">01</span></figcaption><p class="note">从那扇熟悉的校门，重新走一遍。</p></figure>
+<figure class="album-card" data-chapter="0"><button class="photo" data-album="1" aria-label="放大校训石"><img src="讨论_assets/stone.webp" alt="校训石"><span class="expand">↗</span></button><figcaption><kbd>2</kbd>校训石<span class="figid">02</span></figcaption><p class="note">从右向左，读过这四列熟悉的字。</p></figure>
+<figure class="album-card" data-chapter="0"><button class="photo" data-album="2" aria-label="放大文英教室"><img src="讨论_assets/empty-classroom.webp" alt="文英教室"><span class="expand">↗</span></button><figcaption><kbd>3</kbd>文英教室<span class="figid">03</span></figcaption><p class="note">最后一排，望向黑板。</p></figure>
+<figure class="album-card" data-chapter="0"><button class="photo" data-album="3" aria-label="放大田径场"><img src="讨论_assets/field.webp" alt="田径场"><span class="expand">↗</span></button><figcaption><kbd>4</kbd>田径场<span class="figid">04</span></figcaption><p class="note">那一圈，我们曾跑了很久。</p></figure>
+<figure class="album-card" data-chapter="0"><button class="photo" data-album="4" aria-label="放大八人寝室"><img src="讨论_assets/dorm.webp" alt="八人寝室"><span class="expand">↗</span></button><figcaption><kbd>5</kbd>八人寝室<span class="figid">05</span></figcaption><p class="note">上铺和下铺之间的悄悄话。</p></figure>
+<figure class="album-card" data-chapter="0"><button class="photo" data-album="5" aria-label="放大湖畔"><img src="讨论_assets/lake.webp" alt="湖畔"><span class="expand">↗</span></button><figcaption><kbd>6</kbd>湖畔<span class="figid">06</span></figcaption><p class="note">沿水边走走，让晚风吹一会儿。</p></figure>
+<figure class="album-card" data-chapter="1"><button class="photo" data-album="6" aria-label="放大文英楼"><img src="讨论_assets/teaching.webp" alt="文英楼"><span class="expand">↗</span></button><figcaption><kbd>1</kbd>文英楼<span class="figid">07</span></figcaption><p class="note">穿过连廊，去找从前的座位。</p></figure>
+<figure class="album-card" data-chapter="1"><button class="photo" data-album="7" aria-label="放大文慧楼"><img src="讨论_assets/hui.webp" alt="文慧楼"><span class="expand">↗</span></button><figcaption><kbd>2</kbd>文慧楼<span class="figid">08</span></figcaption><p class="note">楼前的树又长高了。</p></figure>
+<figure class="album-card" data-chapter="1"><button class="photo" data-album="8" aria-label="放大文慧教室"><img src="讨论_assets/hui-class.webp" alt="文慧教室"><span class="expand">↗</span></button><figcaption><kbd>3</kbd>文慧教室<span class="figid">09</span></figcaption><p class="note">站到讲台旁，看看从前坐过的地方。</p></figure>
+<figure class="album-card" data-chapter="1"><button class="photo" data-album="9" aria-label="放大文萃楼"><img src="讨论_assets/cui.webp" alt="文萃楼"><span class="expand">↗</span></button><figcaption><kbd>4</kbd>文萃楼<span class="figid">10</span></figcaption><p class="note">顺着屋檐，数一遍窗户。</p></figure>
+<figure class="album-card" data-chapter="1"><button class="photo" data-album="10" aria-label="放大文萃教室"><img src="讨论_assets/cui-class.webp" alt="文萃教室"><span class="expand">↗</span></button><figcaption><kbd>5</kbd>文萃教室<span class="figid">11</span></figcaption><p class="note">课桌还朝着同一个方向。</p></figure>
+<figure class="album-card" data-chapter="1"><button class="photo" data-album="11" aria-label="放大文华楼"><img src="讨论_assets/axis.webp" alt="文华楼"><span class="expand">↗</span></button><figcaption><kbd>6</kbd>文华楼<span class="figid">12</span></figcaption><p class="note">走到广场尽头，再抬起头。</p></figure>
+<figure class="album-card" data-chapter="2"><button class="photo" data-album="12" aria-label="放大升旗台"><img src="讨论_assets/flag.webp" alt="升旗台"><span class="expand">↗</span></button><figcaption><kbd>1</kbd>升旗台<span class="figid">13</span></figcaption><p class="note">风从广场另一头吹来。</p></figure>
+<figure class="album-card" data-chapter="2"><button class="photo" data-album="13" aria-label="放大篮球场"><img src="讨论_assets/court.webp" alt="篮球场"><span class="expand">↗</span></button><figcaption><kbd>2</kbd>篮球场<span class="figid">14</span></figcaption><p class="note">球落地的声音像还在耳边。</p></figure>
+<figure class="album-card" data-chapter="2"><button class="photo" data-album="14" aria-label="放大食堂"><img src="讨论_assets/canteen.webp" alt="食堂"><span class="expand">↗</span></button><figcaption><kbd>3</kbd>食堂<span class="figid">15</span></figcaption><p class="note">赶在铃声之后，去吃一碗热饭。</p></figure>
+<figure class="album-card" data-chapter="2"><button class="photo" data-album="15" aria-label="放大学生公寓"><img src="讨论_assets/dorm-house.webp" alt="学生公寓"><span class="expand">↗</span></button><figcaption><kbd>4</kbd>学生公寓<span class="figid">16</span></figcaption><p class="note">一扇一扇亮起来的窗。</p></figure>
+<figure class="album-card" data-chapter="2"><button class="photo" data-album="16" aria-label="放大公寓走廊"><img src="讨论_assets/dorm-hall.webp" alt="公寓走廊"><span class="expand">↗</span></button><figcaption><kbd>5</kbd>公寓走廊<span class="figid">17</span></figcaption><p class="note">走廊那头，天还没黑。</p></figure>
+<figure class="album-card" data-chapter="2"><button class="photo" data-album="17" aria-label="放大综合楼"><img src="讨论_assets/assembly.webp" alt="综合楼"><span class="expand">↗</span></button><figcaption><kbd>6</kbd>综合楼<span class="figid">18</span></figcaption><p class="note">沿着树荫走回校门。</p></figure>
+<figure class="album-card" data-chapter="3"><button class="photo" data-album="18" aria-label="放大唤醒石背面"><img src="讨论_assets/awaken.webp" alt="唤醒石背面"><span class="expand">↗</span></button><figcaption><kbd>1</kbd>唤醒石背面<span class="figid">19</span></figcaption><p class="note">从广场回望校门，石背写着「唤醒」。</p></figure>
+<figure class="album-card" data-chapter="3"><button class="photo" data-album="19" aria-label="放大主楼后阶"><img src="讨论_assets/steps.webp" alt="主楼后阶"><span class="expand">↗</span></button><figcaption><kbd>2</kbd>主楼后阶<span class="figid">20</span></figcaption><p class="note">从台阶下，回望穿过主楼的那条走廊。</p></figure>
+<figure class="album-card" data-chapter="3"><button class="photo" data-album="20" aria-label="放大化学实验室"><img src="讨论_assets/chemistry.webp" alt="化学实验室"><span class="expand">↗</span></button><figcaption><kbd>3</kbd>化学实验室<span class="figid">21</span></figcaption><p class="note">窗边的实验台上，还摆着木质试管架。</p></figure>
+<figure class="album-card" data-chapter="3"><button class="photo" data-album="21" aria-label="放大文华楼长廊"><img src="讨论_assets/corridor.webp" alt="文华楼长廊"><span class="expand">↗</span></button><figcaption><kbd>4</kbd>文华楼长廊<span class="figid">22</span></figcaption><p class="note">沿着外廊，看看一间间敞开的教室。</p></figure>
+<figure class="album-card" data-chapter="3"><button class="photo" data-album="22" aria-label="放大四楼教室"><img src="讨论_assets/class-four.webp" alt="四楼教室"><span class="expand">↗</span></button><figcaption><kbd>5</kbd>四楼教室<span class="figid">23</span></figcaption><p class="note">再到楼上坐坐，窗外已是树梢。</p></figure>
+<figure class="album-card" data-chapter="3"><button class="photo" data-album="23" aria-label="放大窗边阅览角"><img src="讨论_assets/reading-corner.webp" alt="窗边阅览角"><span class="expand">↗</span></button><figcaption><kbd>6</kbd>窗边阅览角<span class="figid">24</span></figcaption><p class="note">挑一张靠窗的桌子，慢慢翻一本书。</p></figure>
+<figure class="album-card" data-chapter="4"><button class="photo" data-album="24" aria-label="放大文萃楼连廊"><img src="讨论_assets/bridge.webp" alt="文萃楼连廊"><span class="expand">↗</span></button><figcaption><kbd>1</kbd>文萃楼连廊<span class="figid">25</span></figcaption><p class="note">从一侧的走廊，走到院子对面。</p></figure>
+<figure class="album-card" data-chapter="4"><button class="photo" data-album="25" aria-label="放大中厅阅览室"><img src="讨论_assets/reading-room.webp" alt="中厅阅览室"><span class="expand">↗</span></button><figcaption><kbd>2</kbd>中厅阅览室<span class="figid">26</span></figcaption><p class="note">光从窗外照进来。书还翻在这一页。</p></figure>
+<figure class="album-card" data-chapter="4"><button class="photo" data-album="26" aria-label="放大二楼餐厅"><img src="讨论_assets/refectory.webp" alt="二楼餐厅"><span class="expand">↗</span></button><figcaption><kbd>3</kbd>二楼餐厅<span class="figid">27</span></figcaption><p class="note">穿过一排排长桌，远处是取餐窗口。</p></figure>
+<figure class="album-card" data-chapter="4"><button class="photo" data-album="27" aria-label="放大综合楼门厅"><img src="讨论_assets/lobby.webp" alt="综合楼门厅"><span class="expand">↗</span></button><figcaption><kbd>4</kbd>综合楼门厅<span class="figid">28</span></figcaption><p class="note">推门进来，沿着长桌和书架走走。</p></figure>
+<figure class="album-card" data-chapter="4"><button class="photo" data-album="28" aria-label="放大报告厅"><img src="讨论_assets/auditorium.webp" alt="报告厅"><span class="expand">↗</span></button><figcaption><kbd>5</kbd>报告厅<span class="figid">29</span></figcaption><p class="note">灯光亮起前，先在后排站一会儿。</p></figure>
+<figure class="album-card" data-chapter="4"><button class="photo" data-album="29" aria-label="放大室内综合馆"><img src="讨论_assets/gym.webp" alt="室内综合馆"><span class="expand">↗</span></button><figcaption><kbd>6</kbd>室内综合馆<span class="figid">30</span></figcaption><p class="note">空旷的场馆里，还听得到脚步的回声。</p></figure>
+<figure class="album-card" data-chapter="5"><button class="photo" data-album="30" aria-label="放大三楼会议室"><img src="讨论_assets/meeting.webp" alt="三楼会议室"><span class="expand">↗</span></button><figcaption><kbd>1</kbd>三楼会议室<span class="figid">31</span></figcaption><p class="note">沿着长桌走一走，窗在右手边。</p></figure>
+<figure class="album-card" data-chapter="5"><button class="photo" data-album="31" aria-label="放大图书室"><img src="讨论_assets/library.webp" alt="图书室"><span class="expand">↗</span></button><figcaption><kbd>2</kbd>图书室<span class="figid">32</span></figcaption><p class="note">走近一些，书脊上的色彩排成一整面墙。</p></figure>
+<figure class="album-card" data-chapter="5"><button class="photo" data-album="32" aria-label="放大物理实验室"><img src="讨论_assets/physics.webp" alt="物理实验室"><span class="expand">↗</span></button><figcaption><kbd>3</kbd>物理实验室<span class="figid">33</span></figcaption><p class="note">一排排小表盘，指针停在原处。</p></figure>
+<figure class="album-card" data-chapter="5"><button class="photo" data-album="33" aria-label="放大电子阅览室"><img src="讨论_assets/computers.webp" alt="电子阅览室"><span class="expand">↗</span></button><figcaption><kbd>4</kbd>电子阅览室<span class="figid">34</span></figcaption><p class="note">一台台显示器，静静反着窗外的光。</p></figure>
+<figure class="album-card" data-chapter="5"><button class="photo" data-album="34" aria-label="放大主楼自习室"><img src="讨论_assets/study.webp" alt="主楼自习室"><span class="expand">↗</span></button><figcaption><kbd>5</kbd>主楼自习室<span class="figid">35</span></figcaption><p class="note">四楼的窗边还空着几个座位。</p></figure>
+<figure class="album-card" data-chapter="5"><button class="photo" data-album="35" aria-label="放大六楼天文角"><img src="讨论_assets/astronomy.webp" alt="六楼天文角"><span class="expand">↗</span></button><figcaption><kbd>6</kbd>六楼天文角<span class="figid">36</span></figcaption><p class="note">穹顶下的小展室，用来想象一堂天文课。</p></figure></div><p class="muted">第 4 页的 1、2、3 分别是石背、主楼后阶和化学实验室。第 6 页收录三楼会议室、图书室、物理实验室、电子阅览室、自习室和天文角。</p></div></section>
+<section class="section" id="rooms"><div class="title-line"><div><span class="num">03 / 空房间</span><h2>把门后的空间留给记忆</h2></div><p>所有房间都没有人物。相同的教室组件重复使用，再根据楼层加上实验台、书架、电脑桌、寝室床和场馆器材。</p></div>
+<div class="grid g3"><article class="card"><span class="tiny">教学楼</span><h3>103 间普通教室</h3><p>文英楼 34 间、文慧楼 32 间、文萃楼 37 间。基础教室使用相同的桌椅、吊扇、黑板和灯具，走进任意一间都能打开风扇与室内灯。</p></article><article class="card"><span class="tiny">文华楼</span><h3>24 个可进入开间</h3><p>两侧楼梯、横廊、二楼阳台、两间阅览室、物理实验室、图书室、电子阅览室、自习室、会议室和六楼天文角开放。右侧一楼开间暂作化学实验室。</p></article><article class="card"><span class="tiny">生活与运动</span><h3>宿舍、食堂、场馆</h3><p>宿舍样板按六栋五层八人寝室生成，包含床、阳台、公共走廊和楼梯。食堂二楼、报告厅、室内综合馆和湖畔保留可走动的空场。</p></article></div>
+<div class="grid g2" style="margin-top:28px"><article class="card"><img src="讨论_assets/dorm.webp" alt="八人寝室"><h3>八人寝室样板</h3><p>同一套床、被褥、门和卫生间组件被重复布置。它是空间样板，不宣称每个真实房间都保持相同摆设。</p></article><article class="card"><img src="讨论_assets/astronomy.webp" alt="六楼天文角"><h3>六楼天文角</h3><p>学校公开资料提到天文设施。游戏里的小展室、星球墙和望远镜属于纪念性补充，用来给主楼最高层一个可以停留的终点。</p></article></div>
+<div class="callout"><strong>交互小物</strong> 走到教室按 <code>E</code> 开吊扇，按 <code>F</code> 切换室内灯，按 <code>T</code> 在晴昼、斜阳和薄暮间切换。在文华楼前按 <code>E</code> 切换电子屏。</div></section>
+<section class="section" id="plan"><div class="title-line"><div><span class="num">04 / 操作与工程</span><h2>在校园里走一走</h2></div><p>用鼠标或方向键选择，按 Enter 确认，按 Esc 返回。游览中按 Esc 打开设置，再按一次回到原处。设置和相册都会暂停绘制背后的场景。</p></div>
+<div class="gallery"><figure><button class="photo" data-ui aria-label="放大画质与操作设置"><img src="讨论_assets/options.webp" alt="画质与操作设置"></button><figcaption>画质与操作设置</figcaption></figure>
+<figure><button class="photo" data-ui aria-label="放大地点相册"><img src="讨论_assets/book.webp" alt="地点相册"></button><figcaption>地点相册</figcaption></figure>
+<figure><button class="photo" data-ui aria-label="放大游览中的提示"><img src="讨论_assets/tour.webp" alt="游览中的提示"></button><figcaption>游览中的提示</figcaption></figure></div>
+<table class="table"><tr><th>操作</th><th>作用</th><th>提示</th></tr><tr><td><code>W S</code> / <code>A D</code></td><td>选择项目或调整设置</td><td>也可以直接点菜单和数值两侧的箭头</td></tr>
+<tr><td><code>G</code> / <code>B</code> / <code>T</code> / <code>F</code></td><td>画质、声音、时段、室内灯</td><td>均衡档默认上限为每秒 60 帧</td></tr><tr><td><code>WASD</code> / <code>Shift</code> / <code>Space</code></td><td>行走、快走、跳跃</td><td>从校门走到唤醒石，再穿过主楼</td></tr><tr><td><code>M</code> / <code>Q E</code> / <code>1–6</code></td><td>打开相册、翻页、前往地点</td><td>第 4 页依次看石背、后阶、实验室</td></tr><tr><td><code>R</code></td><td>回到校门</td><td>从主楼后路返回广场</td></tr><tr><td><code>V</code> / <code>Q E</code> / <code>Shift</code></td><td>自由镜头、下降和上升、加速</td><td>在二楼阳台看正面与后路的高差</td></tr><tr><td><code>P</code> / <code>H</code> / <code>L</code></td><td>保存留影、隐藏提示、对照默认取景</td><td>在相册里按 L 切换个人留影和原景</td></tr><tr><td><code>Alt + Enter</code></td><td>切换全屏或窗口</td><td>在设置中可打开实际帧率显示</td></tr></table>
+<div class="grid g2" style="margin-top:27px"><article class="card"><h3>D 盘工程</h3><p>双击 <code>一中惊梦.cmd</code> 运行打包版。双击 <code>UE编辑器.cmd</code> 打开 <code>UE\ZhijiangCampus\ZhijiangCampus.uproject</code>。内容位于 <code>Content\Campus</code>，源代码位于 <code>Source\ZhijiangCampus</code> 和 <code>Source\CampusTools</code>。</p></article><article class="card"><h3>继续编辑</h3><p>普通编辑不需要重建。重新生成资产才使用 <code>Tools\BuildCampus.ps1 -Regenerate</code>。打包输出位于 <code>UE\Play\Windows</code>，照片只写入 <code>UE\Play\Memories\Photos</code>。</p></article></div>
+<div class="keyguide"><b>画面建议</b><span>默认用 DX12。需要减轻负载时，可以选「流畅」。若 DX12 无法启动，可在工程目录运行 <code>一中惊梦.cmd low</code> 使用 DX11。详见<a href="../../UE/ZhijiangCampus/Tools/界面与性能.md">界面与性能记录</a>。</span></div></section>
+<section class="section" id="assumptions"><div class="title-line"><div><span class="num">05 / 尚待复核</span><h2>还想核对的地方</h2></div><p>这一页是可继续校对的工作记录。每一项都已经在游戏里留出可替换的模型或房间位置。</p></div>
+<div class="grid g2"><article class="card"><h3>有依据的细节</h3><ul><li>校训石正面四列文字</li><li>石背「唤醒」的字形和面向</li><li>牌坊背面「楚才斯盛」</li><li>文华楼门廊、石狮、灯柱、二层外廊</li><li>文华楼三楼会议室的楼层名称</li><li>旧图中的化学实验台、书架和物理仪表</li></ul></article><article class="card"><h3>暂定的细节</h3><ul><li>主楼后阶按七级下行和约一米高差制作</li><li>化学实验室放在面向主楼右侧的一楼开间</li><li>三楼会议室的具体开间与窗向</li><li>六楼天文角的展陈内容</li><li>空房间的具体桌椅数量与摆放</li><li>远处建筑内部、服务房间和扩建部分</li></ul></article></div>
+<div class="paperbox"><b>下一次校对最有价值的材料</b><span>主楼后阶从下往上或从上往下的一张照片、一楼实验室门牌或走廊照片、文华楼二楼阳台向后的照片。三者任意一项都能直接替换当前的推定参数。</span></div></section>
+<section class="section" id="sources"><div class="title-line"><div><span class="num">06 / 资料与出处</span><h2>照片、报道和模型各自说话</h2></div><p>这里保留本次核对实际用到的公开资料。链接打开的是原站，页面只放了游戏重建画面，没有复制原站图片。</p></div><div class="sourcegrid" id="source-list"><article><a href="https://www.newton.com.tw/wiki/%E6%9E%9D%E6%B1%9F%E4%B8%80%E4%B8%AD">枝江一中旧照与校训</a><p>主楼前的雪景照能看清校训石上的四列红字。对照条目里列出的校训辨读字序。</p></article><article><a href="https://www.jendow.com.tw/wiki/%E6%9E%9D%E6%B1%9F%E4%B8%80%E4%B8%AD">校园旧图集 · 教室与实验室</a><p>可见石面纹理、花坛、题石、化学实验台、物理仪表和书架。旧图分辨率低，拍摄时间和房间编号不详。</p></article><article><a href="https://news.hubeidaily.net/mobile/c_4672309.html">湖北日报 · 校友重返校园</a><p>校友重访时提到唤醒石。石背具体朝向依据校友回忆，笔迹沿用原模型。</p></article><article><a href="https://news.hubeidaily.net/mobile/c_3677644.html">湖北日报 · 2025 年开学典礼</a><p>从主楼前的两张照片核对广场层级、灯柱、楼牌、栏杆、花池与石狮。照片没有拍到楼后。</p></article><article><a href="https://news.hubeidaily.net/mobile/993790.html">湖北日报 · 文明校园纪实</a><p>2022 年航拍图能分辨主轴、蓝色屋顶、几处围合庭院、运动区、宿舍和水岸。用于比对体量和颜色。</p></article><article><a href="https://news.sina.com.cn/s/2008-04-10/150015330161.shtml">三联生活周刊 · 2008 年校园记录</a><p>文中记载了牌坊背面的「楚才斯盛」和下沉式广场。仅用于核对建筑文字和地貌。</p></article><article><a href="https://www.gx211.cn/news/2017113/n0035427996.html">中国高校之窗 · 2017 年座谈记录</a><p>报道明确提到文华楼三楼会议室。只据此确定楼名和楼层，座椅排布、走廊哪一侧仍需核对。</p></article><article><a href="https://bkzs.zuel.edu.cn/_t681/2021/1224/c8020a288685/pagem.htm">中南财经政法大学 · 2021 年交流活动</a><p>参考枝江一中会场的长桌、木饰面和深色座椅。避免把同页另一所学校的照片当作本校资料。</p></article><article><a href="https://www.baike.com/wikiid/5659454968517837530">学校概况 · 沿革与设施</a><p>用于交叉核对文华楼、文英楼、文慧楼、文萃楼等名称，以及图书、电子阅览和天文设施。条目可供查考，不能据此判定房间位置。</p></article><article><a href="https://www.sport.gov.cn/n14471/n14488/n14525/c25333617/content.html">国家体育总局 · 校园运动场馆</a><p>确认学校有室内场馆。游戏中的建筑位置来自原模型，球场、看台和器材按空间大小推定。</p></article><article><a href="https://bid.10huan.com/2022/zb/11-07/zb286956.html">2022 年报告厅与会议桌椅采购公告</a><p>核对报告厅、礼堂椅和会议桌椅的用途。采购信息无法证明竣工后的内部格局。</p></article><article><a href="https://ggzy.sc.yichang.gov.cn/zjweb/jyxx/003001/003001001/20261021/be53a65a-3e28-4d72-b797-a969f454b2d4.html">宜昌公共资源交易 · 校园建设公告</a><p>查阅扩建信息时，将公示方案和已建成的校园分开处理。此处保留同学记忆中的建筑群。</p></article></div><div class="tech"><details open><summary>设备与软件</summary><p class="muted">UE 5.9.0 位于 <code>D:\ExtensionApp\ue\UE_5.9</code>。工程、缓存、构建和启动脚本均在 D 盘。Blender 使用 D 盘便携版作为检查工具，不改变系统文件关联。当前项目使用 Windows 11、Ryzen 9 8945HX、32 GB 内存和 RTX 5070 Ti Laptop GPU。</p></details><details><summary>当前版本清单</summary><p class="muted">地图文件 <code>Content\Maps\Campus.umap</code>，场景素材 107 组网格、39 种材质、42 张贴图，生成 6,879 个放置项。门、房间、楼梯和路线测试已完成，测试画面保留在讨论页对应相册。</p></details><details><summary>清理规则</summary><p class="muted">不保留录制视频、副本和无必要的旧缓存。开发阶段缓存只在 D 盘 review-build 下，完成发布前会清理。用户原始 GLB、Blend、照片和存档不改动。</p></details></div></section>
+</main><footer class="footer"><div class="frame"><span>枝江一中 · 一中惊梦 · UE 5.9</span><a href="#top">回到顶部 ↑</a></div></footer>
+<dialog id="lightbox"><img alt=""><div class="caption"><span></span><button aria-label="关闭">关闭 ×</button></div></dialog>
+<script>
+const tabs=[...document.querySelectorAll('[data-feature-tab]')], notes=[...document.querySelectorAll('[data-feature-note]')], pics=[...document.querySelectorAll('[data-feature]')];
+function feature(i){tabs.forEach((b,n)=>b.setAttribute('aria-pressed',n==i));notes.forEach((n,k)=>n.hidden=k!=i);pics.forEach((p,k)=>p.hidden=k!=i)}
+tabs.forEach((b,i)=>b.addEventListener('click',()=>feature(i))); pics.forEach((p,i)=>p.addEventListener('click',()=>openPic(p.querySelector('img'))));
+const pages=[...document.querySelectorAll('.chapters button')], cards=[...document.querySelectorAll('.album-card')];let page=0;
+function albumPage(n){page=(n+pages.length)%pages.length;pages.forEach((b,i)=>b.setAttribute('aria-pressed',i==page));cards.forEach(c=>c.hidden=+c.dataset.chapter!=page)}
+pages.forEach((b,i)=>b.addEventListener('click',()=>albumPage(i)));document.querySelectorAll('.arrow[data-page="-1"]').forEach(b=>b.addEventListener('click',()=>albumPage(page-1)));document.querySelectorAll('.arrow[data-page="1"]').forEach(b=>b.addEventListener('click',()=>albumPage(page+1)));cards.forEach(c=>c.querySelector('.photo').addEventListener('click',()=>openPic(c.querySelector('img'))));albumPage(0);
+const box=document.querySelector('#lightbox');function openPic(img){box.querySelector('img').src=img.src;box.querySelector('img').alt=img.alt;box.querySelector('.caption span').textContent=img.alt;box.showModal()}box.querySelector('button').onclick=()=>box.close();box.addEventListener('click',e=>{if(e.target===box)box.close()});feature(0);
+document.querySelectorAll('[data-ui]').forEach(b=>b.addEventListener('click',()=>openPic(b.querySelector('img'))));
+</script>
+</body></html>
+

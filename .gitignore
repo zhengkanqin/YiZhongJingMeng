@@ -1,0 +1,51 @@
+# Unreal generated files
+.review-build/
+UE/ZhijiangCampus/Binaries/
+UE/ZhijiangCampus/DerivedDataCache/
+UE/ZhijiangCampus/Intermediate/
+UE/ZhijiangCampus/Saved/
+UE/ZhijiangCampus/.vs/
+UE/ZhijiangCampus/Build/Windows/FileOpenOrder/
+
+# Local player data and packaged builds
+UE/Play/
+*.pdb
+*.sav
+
+# Local dependencies and editor backups
+node_modules/
+__pycache__/
+.venv/
+*.blend[0-9]*
+*.blend@
+*.bak
+/资源/work/lib/
+/资源/work/blender/
+
+# Machine-specific settings and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.jks
+**/Config/DefaultCrypto.ini
+**/Config/DefaultEncryption.ini
+
+# IDE and OS files
+.vs/
+.vscode/
+*.sln
+*.slnx
+*.VC.db
+*.user
+*.tmp
+Thumbs.db
+.DS_Store
+
+# Temporary local reports
+*.log
+*.uba

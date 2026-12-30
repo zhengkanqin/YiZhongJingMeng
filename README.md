@@ -1,0 +1,44 @@
+# 一中惊梦
+
+**枝江一中校园漫游　·　Unreal Engine 5.9　·　Windows　·　0.3.0**
+
+![一中惊梦主菜单，月色下的枝江一中校门](资源/outputs/讨论_assets/evening.webp)
+
+从校门走到「唤醒」石，绕过教学楼后的台阶，到湖边看一场日落。《一中惊梦》用一座安静的虚拟校园，留住对枝江一中的记忆。部分空间根据已有资料推定，细节可能与实景有出入。
+
+## 目前可以体验什么
+
+- **游览模式**　走进教室、实验室和宿舍，或从相册直接前往 36 个地点。按 `T` 切换时段，`F` 切换室内灯光，`V` 进入自由镜头。
+- **地点相册**　按 `M` 打开相册，`Q` 和 `E` 翻页，`P` 拍照，`R` 回到校门。
+- **设置**　按 `Esc` 打开设置，可调整画质、帧率上限、音效和鼠标灵敏度。
+
+逃杀、爆破和恐怖模式目前只有菜单入口。当前版本仅支持单人体验。
+
+| 校门前的石刻 | 教学楼后的台阶 |
+| :---: | :---: |
+| ![石刻](资源/outputs/讨论_assets/inscription.webp) | ![台阶](资源/outputs/讨论_assets/side-steps.webp) |
+
+## 运行工程
+
+本仓库包含 UE 工程、C++ 源码、模型和贴图。运行编辑器需要 Windows、Unreal Engine 5.9、Visual Studio 的「使用 C++ 的游戏开发」工具及 Windows SDK、PowerShell 7、Git 和 Git LFS。已导入的场景可直接使用，无需先安装 Blender 或重新生成地图。
+
+在 PowerShell 中执行以下命令。启动脚本使用 D 盘，默认引擎目录为 `D:\ExtensionApp\ue\UE_5.9`。如果安装位置不同，先设置当前窗口的 `$env:YIZHONG_UE_ROOT`，指向包含 `Engine` 子目录的 UE 5.9 安装目录。
+
+```powershell
+git lfs install
+git clone https://github.com/zhengkanqin/YiZhongJingMeng.git D:\YiZhongJingMeng
+Set-Location D:\YiZhongJingMeng
+git lfs pull
+.\UE编辑器.cmd
+```
+
+第一次打开需要编译 C++ 模块和着色器。地图载入后，点击编辑器的「运行」进入主菜单。工程入口为 [ZhijiangCampus.uproject](UE/ZhijiangCampus/ZhijiangCampus.uproject)，默认地图为 `/Game/Maps/Campus`。
+
+仓库不包含已打包的可执行文件。需要独立运行时，关闭编辑器，在工程根目录执行以下命令。
+
+```powershell
+pwsh -NoProfile -File .\UE\ZhijiangCampus\Tools\BuildCampus.ps1 -Package
+.\一中惊梦.cmd
+```
+
+[按键与画质说明](UE/ZhijiangCampus/Tools/界面与性能.md) · [场景与建模记录](资源/outputs/漫游与建模说明.md) · [无人场景说明](资源/outputs/无人场景说明.md) · [Three.js 许可](资源/work/Three-LICENSE.txt)

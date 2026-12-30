@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>枝江一中 · 校园漫游</title>
+<style>
+*{box-sizing:border-box}body,html{margin:0;width:100%;height:100%;overflow:hidden;font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;background:#cedee6;color:#fff;user-select:none}button{font:inherit;cursor:pointer;color:inherit}button:focus-visible{outline:3px solid #f9c576;outline-offset:4px}button,dialog{border:0}#stage,canvas,#ui,#loading{position:fixed;inset:0;width:100%;height:100%}canvas{display:block;cursor:crosshair;touch-action:none}#ui{pointer-events:none;background:linear-gradient(180deg,#12283c42,transparent 18%,transparent 76%,#12253450);transition:opacity .18s}#ui button{pointer-events:auto}body.hide #ui{visibility:hidden}body.locked #ui button{pointer-events:none}
+#brand,#actions,#foot,#controls,#prompt,#notice,#pos,#play,#modebox,.chip,.ctrl,header,.hrow,#compass{display:flex;align-items:center}
+#brand,#actions,#pos,#foot,#prompt,#notice,#speed,#compass{position:absolute}
+#brand{top:25px;left:30px;gap:13px;text-shadow:0 1px 6px #11304f73}
+#brand svg{width:50px;height:50px}#brand b{letter-spacing:4px;font-family:"STKaiti","KaiTi","SimSun",serif;font-weight:700;font-size:29px;line-height:1.2}
+#brand span{display:block;font-size:10px;letter-spacing:2.4px;margin-top:4px;font-weight:600}
+#actions{top:29px;right:28px;gap:9px}.panel,.chip,#controls,#pos,#speed{background:rgba(13,33,45,.79);backdrop-filter:blur(14px);box-shadow:inset 0 0 0 1px #fff2,0 4px 20px #0b1f3014}
+.chip{border-radius:13px;gap:9px;padding:0 15px;height:42px;font-size:14px;font-weight:500;transition:.2s}.chip.round{width:43px;padding:0;justify-content:center}.chip:hover,#play:hover{background:#1b655e;color:#fff}
+svg{fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;width:20px;height:20px}
+#pos{left:30px;bottom:30px;gap:10px;border-radius:14px;padding:10px 15px;font-size:14px}#pos svg{color:#8fe1c0;width:18px}#where{font-weight:600}#modebox{gap:6px;color:#bfd3dc;font-size:13px;padding-left:11px;border-left:1px solid #ffffff47}
+#foot{bottom:28px;flex-direction:column;gap:15px;left:50%;transform:translateX(-50%);white-space:nowrap}#controls{padding:9px 16px;gap:17px;border-radius:14px}kbd{display:inline-block;min-width:22px;height:23px;line-height:21px;background:rgba(252,253,255,.13);border:1px solid #ffffff38;padding:0 5px;text-align:center;font:600 12px/21px 'Segoe UI',sans-serif;border-radius:6px;letter-spacing:.5px}.ctrl{font-size:13px;gap:7px;color:#fff}
+#play,#prompt,#notice{border-radius:24px;font-size:14px;font-weight:600;letter-spacing:.6px;gap:10px;padding:12px 21px;box-shadow:0 4px 26px #07141e2b;background:#fff;color:#133442}#play{transition:.2s}#play svg{width:17px}#prompt,#notice{left:50%;transform:translateX(-50%);bottom:148px;background:#0a514c;color:#fff;white-space:nowrap}#notice{top:94px;bottom:auto;background:#102a39d9}#dot{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 3px #000;opacity:0}body.locked #dot{opacity:.75}body.locked #play{display:none}
+#compass{right:30px;bottom:28px;width:84px;height:84px;border-radius:50%;justify-content:center;overflow:hidden;border:2px solid #fff9;box-shadow:0 4px 16px #1a242a35;background:#81a89b}#compass svg{width:100%;height:100%;border-radius:50%}#nearby{position:absolute;inset:0}#speed{right:126px;bottom:40px;border-radius:12px;padding:7px 14px;font-size:12px}#speed b{font-weight:600;font-size:23px;font-variant-numeric:tabular-nums;display:block}
+#loading{z-index:5;background:#132e3e;display:flex;justify-content:center;align-items:center;flex-direction:column;gap:18px;transition:opacity .35s}#loading b{font:600 36px 'KaiTi',serif;letter-spacing:7px}#progress{font-size:13px;letter-spacing:1.5px;color:#bed9d6;max-width:76%}#bar{height:3px;border-radius:4px;width:220px;background:#ffffff2b;overflow:hidden}#bar div{height:100%;width:5%;background:#90dabc;transition:width .28s}
+dialog{border-radius:23px;color:#193641;background:#f9fbf8;box-shadow:0 16px 70px #0a19244a;padding:26px;max-height:90vh;max-width:94vw;width:min(950px,94vw);overflow:auto}dialog::backdrop{background:#0b233764;backdrop-filter:blur(6px)}header{justify-content:space-between;margin-bottom:19px}h2{margin:0;font-size:23px;letter-spacing:1px}header small{display:block;color:#637885;font-size:13px;margin-top:6px}header button{font:24px/1 sans-serif;border-radius:50%;width:34px;height:34px;background:#e4edea}header button:hover{background:#c8dad5}#grid{display:grid;grid-template-columns:1fr 258px;gap:18px}#plan{background:#9dbd98;border-radius:16px;overflow:hidden;position:relative;min-height:280px;display:flex;align-items:center}#plan svg{width:100%;height:auto}#jump{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}#jump button,.vbtn{background:#eaf0ed;padding:9px;border-radius:10px;font-size:13px;display:flex;align-items:center;gap:8px;text-align:left}
+#jump button:hover,.vbtn:hover{background:#d3e6de}#jump b{font:600 12px 'Segoe UI';color:#257569}#plan g[data-id]{cursor:pointer}#plan g[data-id]:hover circle{fill:#da8134}
+.hrow{gap:8px;flex-wrap:wrap;margin-top:17px}.hrow span{font-size:13px;color:#61787f;margin-right:6px}.vbtn{background:#154f50;color:white;padding:10px 15px}.vbtn:hover{color:#154f50}.note{margin-top:15px;font-size:12px;line-height:1.75;color:#627784}
+#help{width:510px}#help dl{display:grid;grid-template-columns:45% 55%;font-size:14px;line-height:1.8;margin:0}#help dt,#help dd{padding:8px 0;margin:0;border-top:1px solid #dde5e1}#help dd{color:#49636f}#help kbd{background:#e1ebe6;color:#164f48;padding:0 7px;height:24px}
+[hidden]{display:none!important}@media(max-width:1200px){#controls{gap:10px;padding:8px 12px}.ctrl{font-size:12px}#pos{bottom:85px}#compass{bottom:85px}#speed{bottom:88px}}@media(max-width:800px){#brand{left:15px;top:15px;gap:8px}#brand svg{width:39px;height:39px}#brand b{font-size:20px}#brand span{font-size:8px}#actions{top:15px;right:13px;gap:6px}.chip{font-size:12px;padding:0 9px;gap:5px}.chip kbd,#cameraBtn,#fullscreenBtn{display:none}#pos{left:16px;bottom:87px}#compass{bottom:88px;right:16px;width:64px;height:64px}#grid{grid-template-columns:1fr}#jump{grid-template-columns:repeat(3,1fr)}#foot{bottom:18px}#controls{gap:7px;max-width:95vw;white-space:normal;flex-wrap:wrap;justify-content:center}#play{margin-bottom:81px}#prompt{bottom:203px}dialog{padding:17px}#help dl{font-size:12px}}
+</style></head>
+<body>
+<div id="stage"></div>
+<div id="ui">
+<div id="brand">
+<svg viewBox="0 0 52 52" style="filter:drop-shadow(0 2px 4px #17364955);stroke-width:2.1"><path d="M3 45h46M7 42V16m38 26V16M18 42V7m16 35V7M4 22h14m16 0h14M7 28h11m16 0h11M16 10h20M18 18h16M23 14h6M11 31v3m30-3v3M15 42h6m10 0h6"/></svg>
+<div><b>枝江一中</b><span>校园漫游　·　湖北枝江</span></div></div>
+<div id="actions">
+<button id="mapBtn" class="chip" title="校园导览 (M)"><svg viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>校园导览 <kbd>M</kbd></button>
+<button id="cameraBtn" class="chip round" title="保存 4K 照片 (P)" aria-label="保存 4K 照片"><svg viewBox="0 0 24 24"><path d="M5 7h2l2-3h6l2 3h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg></button>
+<button id="fullscreenBtn" class="chip round" title="切换全屏" aria-label="切换全屏"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+<button id="helpBtn" class="chip round" title="操作指南 (H)" aria-label="操作指南"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.4 9a2.7 2.7 0 1 1 4.3 2.3c-1.1.75-1.7 1.1-1.7 2.3m0 3h.01"/></svg></button>
+</div>
+<div id="pos"><svg viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg><span id="where">校门广场</span><div id="modebox">步行</div></div>
+<div id="compass"><div id="nearby"></div></div><div id="speed" hidden></div>
+<div id="dot"></div><div id="foot"><button id="play"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg><span>单击画面，锁定鼠标</span></button><div id="controls"></div></div>
+<div id="prompt" hidden></div><div id="notice" hidden role="status"></div></div>
+<dialog id="map"><header><div><h2>校园导览</h2><small>选择地点即可到达，橙色箭头为当前位置</small></div><button aria-label="关闭" onclick="this.closest('dialog').close()">×</button></header>
+<div id="grid"><div id="plan"></div><div id="jump"></div></div>
+<div class="hrow" id="rides"><span>前往车辆旁</span></div>
+<div class="note">按江汉大道校门朝里绘制，图左为北。教室里可沿中间过道走到讲台。每栋公寓首层各有一间八人寝室，17 和 18 可到达 2 号楼室内。</div></dialog>
+<dialog id="help"><header><div><h2>操作指南</h2><small>枝江市第一高级中学　·　江汉大道 228 号</small></div><button aria-label="关闭" onclick="this.closest('dialog').close()">×</button></header>
+<dl><dt>单击画面 / <kbd>Esc</kbd></dt><dd>锁定 / 释放鼠标，移动转头</dd><dt><kbd>W A S D</kbd> + <kbd>Shift</kbd></dt><dd>行走，按住 Shift 快跑</dd><dt><kbd>C</kbd> / <kbd>V</kbd></dt><dd>切换人称 / 进入或退出自由飞行</dd><dt><kbd>Q</kbd> / <kbd>E</kbd></dt><dd>自由飞行时下降 / 上升</dd><dt><kbd>F</kbd></dt><dd>靠近车辆驾驶，再按一次下车</dd><dt><kbd>W S</kbd> / <kbd>A D</kbd></dt><dd>前进倒车 / 左右转向</dd><dt><kbd>空格</kbd></dt><dd>刹车</dd><dt><kbd>M</kbd> / <kbd>R</kbd></dt><dd>导览与传送 / 重回校门并归位车辆</dd><dt><kbd>P</kbd> / <kbd>Tab</kbd></dt><dd>保存 4K 画面 / 隐藏界面</dd></dl>
+<div class="note">校门左前方有电动车，右前方有黑色轿车，另一辆电动车停在唤醒石附近。按 M 也可前往车辆旁。若浏览器暂时限制锁定鼠标，可按住左键拖动视角。</div></dialog>
+<div id="loading"><b>枝江一中</b><div id="bar"><div></div></div><div id="progress">正在准备校园场景</div></div>
+<script id="payload" type="application/octet-stream">__GLB__</script>
+<script>const metadata=__DATA__,skyData="data:image/jpeg;base64,__SKY__";</script>
+<script>__CODE__</script></body></html>

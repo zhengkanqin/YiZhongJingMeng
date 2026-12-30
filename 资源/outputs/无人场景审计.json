@@ -1,0 +1,113 @@
+{
+  "data": {
+    "class": {
+      "nodes": 315,
+      "definitions": 18,
+      "tri": 688292,
+      "unique": 43416,
+      "primitives": 180,
+      "p_uv": 0,
+      "weighted_ps": 3027
+    },
+    "raw": {
+      "nodes": 2497,
+      "definitions": 112,
+      "tri": 4970070,
+      "unique": 830036,
+      "primitives": 1313,
+      "p_uv": 294,
+      "weighted_ps": 14532,
+      "materials": 287,
+      "two_sided": 287,
+      "basecolor": 81,
+      "normal_maps": 0,
+      "orm": 0
+    },
+    "other": {
+      "nodes": 117,
+      "definitions": 50,
+      "tri": 545047,
+      "unique": 482867,
+      "primitives": 595,
+      "p_uv": 207,
+      "weighted_ps": 927
+    },
+    "env": {
+      "nodes": 2166,
+      "definitions": 77,
+      "tri": 4232574,
+      "unique": 727520,
+      "primitives": 964,
+      "p_uv": 294,
+      "weighted_ps": 11358,
+      "materials": 230,
+      "two_sided": 230,
+      "basecolor": 81,
+      "normal_maps": 0,
+      "orm": 0
+    },
+    "room": {
+      "nodes": 15,
+      "definitions": 15,
+      "tri": 135322,
+      "unique": 135322,
+      "primitives": 264,
+      "p_uv": 48,
+      "weighted_ps": 264
+    },
+    "trees": {
+      "nodes": 1758,
+      "definitions": 5,
+      "tri": 3009696,
+      "unique": 8560,
+      "primitives": 25,
+      "p_uv": 20,
+      "weighted_ps": 8790
+    },
+    "distant": {
+      "nodes": 253,
+      "definitions": 1,
+      "tri": 85008,
+      "unique": 336,
+      "primitives": 4,
+      "p_uv": 4,
+      "weighted_ps": 1012
+    },
+    "vehicle": {
+      "nodes": 11,
+      "definitions": 11,
+      "tri": 39784,
+      "unique": 39784,
+      "primitives": 109,
+      "p_uv": 0,
+      "weighted_ps": 109
+    },
+    "guide": {
+      "nodes": 5,
+      "definitions": 6,
+      "tri": 9420,
+      "unique": 19316,
+      "primitives": 60,
+      "p_uv": 0,
+      "weighted_ps": 38
+    },
+    "dorm": {
+      "nodes": 23,
+      "definitions": 6,
+      "tri": 457501,
+      "unique": 100435,
+      "primitives": 76,
+      "p_uv": 15,
+      "weighted_ps": 365
+    }
+  },
+  "stats": {
+    "vertices_raw": 1476178,
+    "vertices_deduplicated": 1297222,
+    "zero_area": 3
+  },
+  "bytes": [
+    57538448,
+    46485672
+  ]
+}
