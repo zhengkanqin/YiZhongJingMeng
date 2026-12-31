@@ -1,5 +1,7 @@
 #include "CampusGuide.h"
 #include "CampusHud.h"
+#include "ExamDesk.h"
+#include "Components/StaticMeshComponent.h"
 #include "InputKeyEventArgs.h"
 
 // Isolated, opt-in -CampusTour steps. Drive the normal input path, including
@@ -122,6 +124,7 @@ void ACampusHud::TestPointer()
     const float C=W*.5f,Mid=H*.5f,X=C-614,Y=Mid-402;
     switch(Panel->TourSequence[Panel->TourStep])
     {
+        case 734: Mx=C;My=Mid;break;
         case 450: Mx=Menu+191;My=Base+502;break;
         case 451: Mx=Menu+191;My=Base+362;break;
         case 452: Mx=C;My=Mid+65;break;
@@ -139,10 +142,15 @@ void ACampusHud::TestPointer()
         case 466: Mx=C-112;My=Mid+65;break;
         case 468: Mx=C+112;My=Mid+65;break;
         case 486: Mx=X+610;My=Y+719;break;
-        case 675: Mx=C-222;My=Mid-37;break; // Reed
-        case 578: Mx=C;My=Mid-14;break;
-        case 588: Mx=C+485;My=Mid-232;break; // Last question
-        case 593: Mx=C-41;My=Mid+317;break;  // Correct mistakes
+        case 675: Mx=C-435;My=Mid;break; // Reed
+        case 578:case 588:case 593:
+        {
+            if(!Panel->ExamSheet)return;
+            const int Id=Panel->TourSequence[Panel->TourStep];
+            const FVector2D Screen=ExamDesk::Project(Panel->ExamSheet->GetRelativeTransform(),W,H,
+                Id==578?563.:Id==588?1048.:522.,Id==578?364.:Id==588?146.:695.);
+            Mx=Screen.X;My=Screen.Y;break;
+        }
         default:return;
     }
     Panel->bPointer=true;

@@ -123,7 +123,7 @@ void ACampusGuide::UpdatePhoto()
     if(Result==EResult::Failed){Message(TEXT("照片未保存，请检查目录权限"));return;}
     if(PendingStamp<0||Result!=EResult::WithCard)
     {
-        Message(PendingStamp<0?TEXT("照片已保存    ·    Esc 查看照片目录"):TEXT("照片已保存，未能生成相册缩略图"));
+        if(PendingStamp>=0)Message(TEXT("照片已保存，未能生成相册缩略图"));
         return;
     }
     Cards.SetNum(CampusPlaces::Count);
@@ -131,8 +131,7 @@ void ACampusGuide::UpdatePhoto()
     const bool New=(StampMask&(1ull<<PendingStamp))==0;
     if(New)StampMask|=1ull<<PendingStamp;
     if(Page==ECampusPage::Album && PageNumber==PendingStamp/CampusPlaces::PerPage)LoadCards();
-    Message(New?FString::Printf(TEXT("已收录  ·  %s      %02d / %02d"),CampusPlaces::Stops[PendingStamp].Name,StampCount(),CampusPlaces::Count)
-               :TEXT("照片已保存    ·    Esc 查看照片目录"),3.0f);
+    if(New)Message(FString::Printf(TEXT("已收录  ·  %s"),CampusPlaces::Stops[PendingStamp].Name),1.3f);
     if(New&&StampCount()==CampusPlaces::Count)Message(TEXT("校园记忆都收齐了。欢迎常回来。"),5);
     if(New)SaveBook();
 }

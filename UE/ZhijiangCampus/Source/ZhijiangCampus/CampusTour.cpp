@@ -25,7 +25,7 @@
 // A deterministic, opt-in, offline smoke test. Saves and photos go into a separate directory.
 void ACampusGuide::TourStage(int Stage)
 {
-    if(Stage>=670&&Stage<700)ControlStage(Stage);
+    if(Stage>=670&&Stage<=LastControlStage)ControlStage(Stage);
     else if(Stage>=600&&Stage<670)RigStage(Stage);
     else if(Stage>=570&&Stage<=599)PaperStage(Stage);
     else if(Stage>=550&&Stage<=569)
@@ -241,6 +241,26 @@ void ACampusGuide::TourStage(int Stage)
             case 148: Visit(14); FlipView(); Walker->Place(FVector(26470,-17380,167),FRotator(-3,13,0)); bQuiet=true;break;
             case 284: Visit(5);SetControlRotation(FRotator(3,-138,0));bQuiet=true;break;
             case 285: Visit(6);SetControlRotation(FRotator(9,18,0));bQuiet=true;break;
+            case 290:case 291:
+                Visit(0);FlipView();TimeLight(2);bQuiet=true;
+                if(Stage==290)Walker->Place(FVector(15700,-17240,1730),FRotator(-34,4,0));
+                else Walker->Place(FVector(25550,12500,1620),FRotator(-52,145,0));
+                break;
+            case 292:case 293:case 294:case 295:case 296:case 297:case 298:
+            {
+                // Known problem windows, approach path and grass at eye level.
+                struct FPlantView { FVector Eye; double Pitch,Yaw; };
+                const FPlantView Views[]={
+                    {{5457,-6100,557},-5,-100},{{6384,9700,557},-4,-80},
+                    {{3100,2200,167},-4,88},{{18000,-17060,151},-17,17},
+                    {{4000,-7880,165},4,10},{{25720,-8010,163},2,-149},
+                    {{16150,150,189},3,11}
+                };
+                const auto& V=Views[Stage-292];
+                Visit(0);FlipView();TimeLight(0);bQuiet=true;
+                Walker->Place(V.Eye-FVector(0,0,70),FRotator(V.Pitch,V.Yaw,0));
+                break;
+            }
             case 186: Visit(7);SetControlRotation(FRotator(12,-20,0));bQuiet=true;break;
             case 187: Visit(11);SetControlRotation(FRotator(21,-11,0));bQuiet=true;break;
             case 188: Visit(15);SetControlRotation(FRotator(27,-24,0));bQuiet=true;break;
@@ -260,7 +280,7 @@ void ACampusGuide::TourStage(int Stage)
     if(Stage>=0 && Stage<CampusPlaces::Count)
     {
         int Light=0;FParse::Value(FCommandLine::Get(),TEXT("CampusLight="),Light);
-        TimeLight(FMath::Clamp(Light,0,2));
+        TimeLight(FMath::Clamp(Light,0,3));
     }
     float Fov=0;
     if(FParse::Value(FCommandLine::Get(),TEXT("CampusFov="),Fov)) Walker->Lens->SetFieldOfView(FMath::Clamp(Fov,22.f,110.f));
@@ -277,7 +297,7 @@ void ACampusGuide::Audit(int Stage)
     bool Passed=Standing&&InRange;
     if((Stage>=400 && Stage<470)||(Stage>=480&&Stage<488))Passed&=FrontCheck(Stage);
     const double Travel=FVector::Dist(QAStart,P);
-    if(Stage>=670&&Stage<700)Passed=ControlAudit(Stage);
+    if(Stage>=670&&Stage<=LastControlStage)Passed=ControlAudit(Stage);
     if(Stage>=600&&Stage<670)Passed&=RigAudit(Stage);
     if(Stage>=300&&Stage<360)
         Passed&=!PathStalled && Waypoint==WalkPath.Num() && WalkPath.Num()>1 && FVector::Dist(WalkPath.Last(),P)<34.;
@@ -374,6 +394,15 @@ void ACampusGuide::Audit(int Stage)
         Tail(95),Tail(99),Tail(100),Slow,GPUTime.IsEmpty()?0.:GPUTime[GPUTime.Num()/2],
         int(CallsSum/Samples),int(TriSum/Samples),Ratio,HudUsec/FMath::Max(1,HudFrames),
         FanUsec/FMath::Max(1,TourFrames),AudioUsec/FMath::Max(1,TourFrames),int(Page),Choice,int(Dialog),int(bHideWorld));
+    if(Stage>=670&&Stage<=LastControlStage)
+    {
+        const auto* G=Walker->Gear.Get();
+        Line.RemoveFromEnd(TEXT("\n"));
+        Line+=FString::Printf(TEXT(" gear=%d energy=%d crouch=%d prone=%d height=%.1f map=%d drop=%.1f jolt=%.1f\n"),
+            G->Selected,G->Energy,int(Walker->IsCrouched()),int(Walker->IsProne()),
+            Walker->Lens->GetComponentLocation().Z-Walker->GetActorLocation().Z+89.-Walker->BaseAdjustment(),int(bMapMode&&Page==ECampusPage::Album),
+            TestEyeHeight-TestLowest,TestJolt);
+    }
     Report+=Line;
     UE_LOG(LogTemp,Display,TEXT("Campus QA %s"),*Line);
     FFileHelper::SaveStringToFile(Report,*(TourPath/TEXT("check.txt")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
@@ -412,7 +441,7 @@ void ACampusGuide::TourTick()
         if(Cycles)GPUTime.Add(FPlatformTime::ToMilliseconds(Cycles));
     }
     PrevReal=Now;
-    if(Stage>=670&&Stage<700)ControlTick(Stage,Frames);
+    if(Stage>=670&&Stage<=LastControlStage)ControlTick(Stage,Frames);
     if(Stage>=600&&Stage<670)RigTick(Stage,Frames);
     if(Stage>=500&&Stage<540)
     {

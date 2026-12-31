@@ -24,6 +24,8 @@ private:
     UPROPERTY(Transient) TObjectPtr<UTexture2D> Gate;
     UPROPERTY(Transient) TObjectPtr<UTexture2D> Title;
     UPROPERTY(Transient) TObjectPtr<UTexture2D> Ink;
+    UPROPERTY(Transient) TObjectPtr<UTexture2D> Chart;
+    UPROPERTY(Transient) TObjectPtr<UTexture2D> FieldInk;
     float S=1, W=0, H=0, Mx=0, My=0, Time=0;
     bool bReady=false,bBlocked=false;
     void LoadArt();
@@ -40,7 +42,7 @@ private:
     void Rule(float X,float Y,float Width,float Opacity=.56f);
     void Lock(float X,float Y,FLinearColor Color);
     void Seal(float X,float Y,const FString& Label,float Width=28);
-    void Key(const FString& Label,float X,float Y,float Width,const FString& Caption);
+    void Field(float X,float Y,float Width,float Height,float U,float V,float UW,float VH,FLinearColor Color,float Angle=0);
     void Mark(float X,float Y,float Width);
     void Backdrop(bool Dim);
     void Cover();
@@ -50,9 +52,18 @@ private:
     void GearList();
     void GearIcon(int Slot,float X,float Y,float Scale,FLinearColor Color);
     void Walk();
+    void MiniMap();
+    void LargeMap();
+    void PlayerArrow(float X,float Y,float Scale);
     void Film();
     void StormOverlay();
     void ExamOverlay();
+    void PrintExam();
+    void PrintCover(const FVector2D& Pointer);
+    uint32 PrintHash=0;
+    int LastPrintHover=INDEX_NONE;
+    struct FPaperZone { int Id; FBox2D Bounds; };
+    TArray<FPaperZone> PaperZones;
     void Modal();
     void Meter();
     bool Active(int Id,float X,float Y,float Width,float Height,int Select=INDEX_NONE);

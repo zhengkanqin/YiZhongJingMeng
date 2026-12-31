@@ -25,54 +25,60 @@ async function pack(tex,name) {
  console.log(name,w,h);
 }
 function twig(variant) {
- const strokes=[],leaves=[];
- function branch(x,y,X,Y,size) {
-  strokes.push('<path stroke="#716654" stroke-width="'+fmt(size)+'" fill="none" stroke-linecap="round" d="M'+fmt(x)+' '+fmt(y)+' Q'+fmt(x*.32+X*.68+rand(-6,6))+' '+fmt(.52*y+.48*Y)+' '+fmt(X)+' '+fmt(Y)+'"/>');
+ const twigs=[],blades=[];
+ const direction=[-.7,1.,-.5,.35][variant], ratio=[.217,.268,.234,.254][variant];
+ function stem(x,y,X,Y,w) {
+   const u=x+.55*(X-x)+rand(-5,5),v=y+.55*(Y-y)+rand(-6,6);
+   twigs.push('<path d="M'+fmt(x)+' '+fmt(y)+' Q'+fmt(u)+' '+fmt(v)+' '+fmt(X)+' '+fmt(Y)+'" stroke="#837655" stroke-width="'+fmt(w)+'" fill="none" stroke-linecap="round"/>');
  }
- function leaf(x,y,angle,d,aspect) {
-  let endX=x+d*Math.cos(angle),endY=y+d*Math.sin(angle);
-  if(endX<10||endX>502||endY<10||endY>502) return;
-  const q=rand(.79,1)*(1-.19*y/512),a=d*aspect,b=d*rand(.12,.37),u=rand(-.1,.14)*d;
-  const tone=t=>'rgb('+[255,255,246].map((p,k)=>Math.round(Math.min(255,p*q*t*(k==2?rand(.86,1.06):1)))).join(',')+')';
-  const v=fmt(d),h=fmt(a),m=fmt(-a),k=fmt(b),p=fmt(.57*d);
-  leaves.push('<g transform="translate('+fmt(x)+' '+fmt(y)+') rotate('+fmt(angle*180/Math.PI)+')">'+
-  '<path fill="'+tone(1.04)+'" d="M0,0 C'+k+' '+h+' '+p+' '+h+' '+v+' '+fmt(u)+' Q'+p+' 0 0 0"/>'+
-  '<path fill="'+tone(.86)+'" d="M0,0 C'+k+' '+m+' '+p+' '+m+' '+v+' '+fmt(u)+' Q'+p+' 0 0 0"/>'+
-  '<path fill="none" stroke="'+tone(1.19)+'" stroke-width="1" d="M0 0 Q'+p+' 0 '+v+' '+fmt(u)+'"/></g>');
+ function leaf(x,y,angle,length,juvenile) {
+   const dx=Math.cos(angle),dy=Math.sin(angle);
+   const bx=(dx>0?499-x:13-x)/dx,by=(dy>0?499-y:13-y)/dy;
+   const L=Math.min(length,bx,by),width=ratio*rand(.73,1.15);
+   if(L<24)return;
+   const q=rand(.85,.99)*(1.-.13*y/512);
+   const tone=t=>'rgb('+[255,255,juvenile?209:244].map(p=>Math.round(Math.min(255,p*q*t))).join(',')+')';
+   const a=fmt(100*width),b=fmt(-92*width),tip=fmt(rand(-7,7)),h=fmt(rand(-4,4));
+   const k=fmt(rand(12,25)),c=fmt(rand(54,78));
+   // Two folded halves, a gently swept midrib and paired secondary veins.
+   blades.push('<g transform="translate('+fmt(x)+' '+fmt(y)+') rotate('+fmt(angle*180/Math.PI)+') scale('+fmt(L/100)+')">'+
+     '<path fill="'+tone(1.04)+'" d="M0 0 C'+k+' '+a+' '+c+' '+a+' 100 '+tip+' Q54 '+fmt(Number(h)-1)+' 0 0Z"/>'+
+     '<path fill="'+tone(.88)+'" d="M0 0 C'+k+' '+b+' '+c+' '+b+' 100 '+tip+' Q54 '+fmt(Number(h)+1)+' 0 0Z"/>'+
+     '<path fill="none" stroke="'+tone(1.22)+'" stroke-width="1.24" d="M-2 0 Q54 '+h+' 99 '+tip+'"/>'+
+     '<path fill="none" stroke="'+tone(1.17)+'" opacity=".48" stroke-width="1.07" d="M12 0 Q21 -8 33 -11 M15 0 Q24 8 36 11 M30 0 Q43 -9 56 -11 M34 0 Q47 9 58 11 M51 0 Q64 -7 76 -8"/></g>');
  }
- let px=250,py=498;
- for(let n=0;n<6;n++){
-   const v=n/5, X=255+Math.sin(v*5+variant)*32,Y=441-v*337;
-   branch(px,py,X,Y,6-v*4);
-   for(const side of [-1,1]){
-     const L=(1-.6*v*v)*rand(124,185);
-     const angle=side>0?rand(-.72,-.23):Math.PI+rand(.24,.72);
-     const A=X+Math.cos(angle)*L,B=Y+Math.sin(angle)*L;
-     branch(X,Y,A,B,rand(2.2,3.6));
-     for(let j=0;j<4;j++){
-       const a=(j+.37)/4, x=X+(A-X)*a,y=Y+(B-Y)*a;
-       const dir=angle+((j%2)?1:-1)*rand(.38,1.4);
-       const length=rand(44,99)*(1+variant*.025);
-       leaf(x,y,dir,length,rand(.21,.33));
-       if(j==2||rand(0,1)<.15) {
-         const xx=x+Math.cos(dir)*rand(21,45),yy=y+Math.sin(dir)*rand(21,45);
-         branch(x,y,xx,yy,1.25);
-         leaf(xx,yy,dir+.72,rand(39,76),rand(.20,.32));
-         leaf(xx,yy,dir-.8,rand(41,69),rand(.22,.32));
+ let x=255,y=498;
+ for(let n=0;n<6;n++) {
+   const t=n/5, X=255+Math.sin(t*4.5)*direction*26, Y=436-340*t;
+   stem(x,y,X,Y,7.4-4.7*t);
+   for(const s of [-1,1]) {
+     const A=X+s*(1-.46*t*t)*rand(135,171);
+     const B=Y-rand(23,74)*(1-.55*t);
+     stem(X,Y,A,B,4.4-1.8*t);
+     for(let j=0;j<4;j++) {
+       const u=(j+rand(.10,.79))/4;
+       const ox=X+u*(A-X),oy=Y+u*(B-Y);
+       const angle=Math.atan2(B-Y,A-X);
+       for(const flank of [-1,1]) {
+         const a=angle+flank*rand(.76,1.36);
+         leaf(ox,oy,a,rand(74,114)*(1-.13*t),n>=4);
        }
      }
-     leaf(A,B,angle,rand(49,85),.28);
-     leaf(X,Y,rand(-2.15,-.95),rand(50,90),.32);
+     leaf(A,B,Math.atan2(B-Y,A-X),rand(81,110),t>.6);
    }
-   px=X;py=Y;
+   for(const s of [-1,1])leaf(X,Y,-Math.PI*.5+s*rand(.18,.73),rand(62,99),n>=4);
+   x=X;y=Y;
  }
- return vector(512,512,strokes.join('')+leaves.join(''));
+ leaf(x,y,-Math.PI*.5,87,true);
+ return vector(512,512,'<clipPath id="fan"><rect x="8" y="8" width="496" height="496"/></clipPath><g clip-path="url(#fan)">'+twigs.join('')+blades.join('')+'</g>');
 }
 async function sprays(){
  const layers=[];for(let k=0;k<4;k++) layers.push({input:twig(k),left:k%2*512,top:Math.floor(k/2)*512});
  await pack(sharp({create:{width:1024,height:1024,channels:4,background:'#ffffff00'}}).composite(layers),'Spray');
 }
 async function board(){
+ // Preserve the existing board artwork when the tree atlas changes.
+ seed=918886633;
  const W=2048,H=1024;
  const g=['<defs><linearGradient id="sky" x1="0%" x2="0%" y1="0%" y2="100%"><stop stop-color="#163938"/><stop offset="1" stop-color="#77A58C"/></linearGradient><pattern id="dot" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="none" stroke-width=".65" stroke="#101819" opacity=".65"/></pattern></defs><rect width="2048" height="1024" fill="url(#sky)"/><circle cx="1680" cy="408" r="151" fill="#F5D19A"/>'];
  for (let k=0;k<5;k++) {
@@ -100,6 +106,49 @@ async function board(){
  parts.push({input:vector(W,H,'<rect width="2048" height="1024" fill="url(#dot)"/><defs><pattern id="dot" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="none" stroke-width=".8" stroke="#0D161B" opacity=".5"/></pattern></defs>'),left:0,top:0});
  await pack(sharp(vector(W,H,g.join(''))).composite(parts),'Board');
 }
+// Periodic wood grain. Distort a cellular field before evaluating the
+// fissures so neighbouring tapered limbs can all use the same wrap texture.
+function barkSurface(){
+ const w=512,h=1024,pixels=Buffer.alloc(w*h*3);
+ const wrap=(k,n)=>((k%n)+n)%n;
+ function noise(nx,ny){
+   const samples=Float32Array.from({length:nx*ny},()=>rand(-1,1));
+   return (x,y)=>{
+     const a=x*nx,b=y*ny,ix=Math.floor(a),iy=Math.floor(b);
+     const tx=a-ix,ty=b-iy,u=tx*tx*(3-2*tx),v=ty*ty*(3-2*ty);
+     const j=wrap(ix,nx),k=wrap(ix+1,nx),p=wrap(iy,ny)*nx,q=wrap(iy+1,ny)*nx;
+     return (samples[p+j]*(1-u)+samples[p+k]*u)*(1-v)+(samples[q+j]*(1-u)+samples[q+k]*u)*v;
+   };
+ }
+ const warp=noise(9,6),bend=noise(29,28),knot=noise(36,24);
+ const chip=noise(113,78),grain=noise(175,61),lichen=noise(23,39),ridge=noise(52,22);
+ const nx=33,ny=16;
+ const seeds=Array.from({length:nx*ny},()=>[rand(.09,.91),rand(.08,.92),rand(-1,1)]);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const u=x/w,v=y/h,g=chip(u,v),r=grain(u,v);
+   const U=u+.011*warp(u,v)+.0052*bend(u,v)+.0023*g+.0011*r;
+   const V=v+.014*knot(u,v)+.0031*g;
+   const a=U*nx,b=V*ny,ix=Math.floor(a),iy=Math.floor(b);
+   let near=10,next=10,plate=0,dx=0;
+   for(let j=iy-1;j<=iy+1;j++)for(let i=ix-1;i<=ix+1;i++){
+     const s=seeds[wrap(j,ny)*nx+wrap(i,nx)],p=i+s[0]-a,q=j+s[1]-b;
+     const d=p*p+q*q;
+     if(d<near){next=near;near=d;plate=s[2];dx=p;}
+     else if(d<next)next=d;
+   }
+   const edge=Math.sqrt(next)-Math.sqrt(near);
+   const crack=Math.exp(-edge*22);
+   const lip=dx>0?Math.exp(-Math.pow((edge-.116)*12,2)):0;
+   const fleck=lichen(U,V)+.36*g+.29*r;
+   const moss=Math.max(0,fleck-.65)*40;
+   const lum=plate*14-59*crack+19*lip+13*ridge(U,V)+13*g+18*r+rand(-9,9);
+   const at=3*(y*w+x);
+   pixels[at]=Math.min(255,182+lum+.31*moss);
+   pixels[at+1]=Math.min(255,169+lum+.9*moss);
+   pixels[at+2]=Math.min(255,152+lum+.71*moss);
+ }
+ return sharp(pixels,{raw:{width:w,height:h,channels:3}});
+}
 async function surfaces(){
  const lines=['<rect width="512" height="512" fill="#F8F9FC"/>'];
  for(let i=0;i<512;i+=64){
@@ -116,13 +165,6 @@ async function surfaces(){
  }
  for(let i=0;i<6200;i++)tile.push('<circle cx="'+fmt(rand(0,1024))+'" cy="'+fmt(rand(0,1024))+'" r="'+fmt(rand(.18,1.1))+'" fill="#5c5855" opacity="'+fmt(rand(.02,.23))+'"/>');
  await pack(sharp(vector(1024,1024,tile.join(''))),'DiningTile');
- const bark=['<rect width="512" height="1024" fill="#B9AB9B"/>'];
- for(let i=0;i<530;i++){
-   const x=rand(-50,559),y=rand(-420,987),v=rand(10,386),w=rand(.5,12);
-   bark.push('<path d="M'+fmt(x)+' '+fmt(y)+' q'+fmt(rand(-24,21))+' '+fmt(.25*v)+' 0 '+fmt(v)+' l'+fmt(w)+' -1Z" fill="'+(i%5==0?'#fffcdf':'#3c3332')+'" opacity="'+fmt(rand(.07,.39))+'"/>');
- }
- await pack(sharp(vector(512,1024,bark.join(''))),'Bark');
+ await pack(barkSurface(),'Bark');
 }
 (async()=>{await sprays();await board();await surfaces()})().catch(e=>{console.error(e);process.exitCode=1;});
-
-

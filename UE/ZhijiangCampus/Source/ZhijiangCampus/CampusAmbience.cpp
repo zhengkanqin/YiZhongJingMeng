@@ -120,7 +120,31 @@ void ACampusGuide::RenderPcm(float Dt,int16* Pcm,int Need)
             }
             BirdAge+=DtSample;
         }
-        if(TickAge<.47f)
+        if(TickAge<.59f&&TickKind>=5)
+        {
+            const float T=TickAge;
+            if(TickKind==5)
+                Sample+=(Noise*.12f+FMath::Sin(T*8036)*.126f)*FMath::Exp(-133.f*T)
+                    +WindSlow*.25f*FMath::Exp(-FMath::Abs(T-.038f)*103.f);
+            else if(TickKind==6)
+                Sample+=(Noise*.097f+FMath::Sin(T*2740.f)*.12f)*FMath::Exp(-68*T)
+                    +(.125f*FMath::Sin(T*397.f)+WaterLow*.39f)*FMath::Exp(-FMath::Abs(T-.432f)*45);
+            else
+                Sample+=(WindSlow*.44f+Noise*.022f)*FMath::Exp(-FMath::Square((T-.174f)*7.f))
+                    +FMath::Sin(T*418.f)*.074f*FMath::Exp(-FMath::Abs(T-.395f)*30);
+            TickAge+=DtSample;
+        }
+        else if(TickAge<.47f&&(TickKind==3||TickKind==4))
+        {
+            const float T=TickAge;
+            const float First=FMath::Exp(-FMath::Square((T-.098f)*54.f));
+            const float Second=FMath::Exp(-FMath::Square((T-.179f)*27.f));
+            const float Scratch=(Noise-WaterLow)*(.078f+.021f*FMath::Sin(T*487.f));
+            Sample+=TickKind==3?Scratch*(First*.75f+Second):
+                (.082f*Noise+.161f*WaterLow)*FMath::Exp(-FMath::Square((T-.096f)*17.f));
+            TickAge+=DtSample;
+        }
+        else if(TickAge<.47f)
         {
             // Soft dry wood on focus. A resonant lower strike on acceptance.
             const float T=TickAge, Pitch=TickKind==0?920.f:TickKind==1?428.f:320.f;

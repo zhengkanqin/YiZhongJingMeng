@@ -3,6 +3,7 @@
 #include "CampusGuide.h"
 #include "CampusHud.h"
 #include "CampusPlaces.h"
+#include "CampusMap.h"
 #include "CampusWalker.h"
 #include "Camera/CameraComponent.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -13,6 +14,7 @@ void ACampusGuide::SetPage(ECampusPage Next)
 {
     using namespace DreamMenu;
     const auto Old=Page;
+    if(Next!=ECampusPage::Album)bMapMode=false;
     const bool BackToSettings=Old==ECampusPage::Album && bAlbumFromSettings && Next==ECampusPage::Guide;
     bAlbumFromSettings=(Next==ECampusPage::Album && Old==ECampusPage::Guide);
     if(bAlbumFromSettings)SavedGuideChoice=Choice;
@@ -51,10 +53,14 @@ void ACampusGuide::SetPage(ECampusPage Next)
         bFree=false;
         TravelFade=0;
     }
-    if(Page==ECampusPage::Album) SetAlbumPage(LastStop/CampusPlaces::PerPage,LastStop%CampusPlaces::PerPage);
+    if(Page==ECampusPage::Album)
+    {
+        if(bMapMode)Choice=CampusMap::Here(Walker->GetActorLocation());
+        else SetAlbumPage(LastStop/CampusPlaces::PerPage,LastStop%CampusPlaces::PerPage);
+    }
     if(Page==ECampusPage::Walk)
     {
-        HintTime=6.f;
+        HintTime=0.f;
         // Restart lighting and temporal history behind a short ink fade.
         if(Old!=Page)TravelFade=.21f;
     }
@@ -138,7 +144,7 @@ void ACampusGuide::Adjust(int Action,int Direction)
         case 7:ChangeQuality(Wrap(Quality+Direction,3));break;
         case 17:RateChoice=Wrap(RateChoice+Direction,UE_ARRAY_COUNT(MaxFps));UpdateBudget();break;
         case 18:bShowFps=!bShowFps;break;
-        case 8:TimeLight(Wrap(TimeOfDay+Direction,3));break;
+        case 8:TimeLight(Wrap(TimeOfDay+Direction,4));break;
         case 9:bSound=!bSound;break;
         case 11:
         {
@@ -166,6 +172,12 @@ void ACampusGuide::Activate(int Action)
         return;
     }
     if(Action>=Home&&Action<Home+Count){OpenEntry(Action-Home);return;}
+    if(bMapMode&&Action>=CampusMap::AreaAction&&Action<CampusMap::AreaAction+CampusMap::NumAreas)
+    {
+        const auto& Area=CampusMap::Areas[Action-CampusMap::AreaAction];
+        Choice=Area.Stops[0];FocusAge=0;
+        return;
+    }
     if(Page==ECampusPage::Guide)
     {
         for(int Base:{AdjustLeft,AdjustRight})
@@ -179,7 +191,7 @@ void ACampusGuide::Activate(int Action)
     switch(Action)
     {
         case 0:OpenEntry(0);break;
-        case 1:SetPage(ECampusPage::Album);break;
+        case 1:bMapMode=Page==ECampusPage::Walk;SetPage(ECampusPage::Album);break;
         case 2:if(Page==ECampusPage::Cover)HomeChoice=Count-1;
                SetPage(ECampusPage::Guide);break;
         case 3:OpenDialog(EDialog::Quit);break;
@@ -247,6 +259,17 @@ void ACampusGuide::MenuInput()
     }
     if(Page==ECampusPage::Album)
     {
+        if(bMapMode)
+        {
+            using namespace CampusMap;
+            int Row=0;
+            const int Area=AreaFor(Choice,&Row);
+            const auto& A=Areas[Area];
+            if(Left||Right||Prev||Next)Focus(Areas[Wrap(Area+((Left||Prev)?-1:1),NumAreas)].Stops[0]);
+            else if(Up||Down)Focus(A.Stops[Wrap(Row+(Down?1:-1),A.Count)]);
+            if(Accept)Activate(20+Choice);
+            return;
+        }
         if(Press(EKeys::L)){Activate(14);return;}
         const FKey Digits[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six};
         for(int I=0;I<6;I++) if(Press(Digits[I])){Activate(20+PageNumber*6+I);return;}

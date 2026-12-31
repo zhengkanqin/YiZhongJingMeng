@@ -72,9 +72,11 @@ def matid(m):
 # Compound visuals from the input: tinted albedo x vertex colour. The two-sided flag preserves thin signs and curtain folds.
 matkeys=list(dict.fromkeys(matid(m) for m in data['materials']))
 assert 'leaf' in matkeys
-from Canopy import canopy
+from Canopy import canopy,bark,whitewash
+import Lawn
+images['grass']=Lawn.texture()
 import Dressing
-matkeys.extend(['Spray','Board','FlagCloth','Linen','Bark','DiningTile','Lanterns','EveningGlass','OutsideBulbs'])
+matkeys.extend(['Spray','Board','FlagCloth','Linen','Bark','DiningTile','Lanterns','EveningGlass','OutsideBulbs','GrassTips'])
 def tint(m):
     n=m['name'];p=m['pbrMetallicRoughness']
     c=np.array(p['baseColorFactor'][:3],'f')
@@ -111,9 +113,16 @@ for key in ('Ying','Hui','Cui'):
 labels.extend(['Track','Pitch','Stand','Basketball','Courts','Fence','Grove0','Grove1','Grove2','Grove3','Grove4','Streetlight','Ground','Perimeter','Horizon','Woodland','Lake','Arts','Auditorium','Gym','Residence','Windows','Dorm','Solar','Numbers','Dining','CanteenUpper','Kitchen','Tables','Apartment'])
 assert len(labels)==len(data['meshes'])==77
 info=[]
+import CampusRevision as Rev
+import Planting
+paths=work/'path_links.json'
+planting=Planting.Plan(paths)
+lawn=Lawn.Layout(paths)
 def chunk(name,title,sec,places,phys,vis):
     sections={key:l for key,l in sec.items() if l}
     if not sections:raise RuntimeError(name)
+    planting.observe(name,sections,places)
+    lawn.observe(name,sections,places)
     poses=np.concatenate([a[0] for b in sections.values() for a in b])
     mid=(poses.max(0)+poses.min(0))*.5;mid[2]=poses[:,2].min()
     if len(places)>1:mid[:]=0
@@ -142,9 +151,10 @@ def chunk(name,title,sec,places,phys,vis):
         assert np.isfinite(verts).all() and ix.max()<len(verts) and ix.min()>=0
         dst.i(len(verts));dst.i(len(ix));dst.f(verts);dst.indices(ix);nt+=len(ix)
     info.append(dict(key=name,title=title,triangles=nt,sections=len(sections),instances=len(places),collision=phys))
-import CampusRevision as Rev
 revision=Rev.Remodel(data,matid,tint,byid)
-dst.i(len(labels)+9+revision.extras)
+dst.i(len(labels)+9+revision.extras+Lawn.EXTRAS)
+Planting.place_lamps(byid[58])
+groves=[]
 crown_groups=collections.defaultdict(list)
 rotors=[]
 rotor_geo=None
@@ -181,10 +191,15 @@ for mi,mesh in enumerate(data['meshes']):
                     rotors.append(dict(translation=[origin[1],origin[2],-origin[0]],rotation=[0,math.sin(.5*a),0,math.cos(.5*a)]))
         if mi==0 and m['name']=='silk':k='Lanterns'
         if mi in (6,58) and m['name']=='lamp':k='OutsideBulbs'
+        if (ident.startswith('Grove') and m['name']=='marble') or m['name']=='t_whitewash':
+            sec['Bark'].extend(whitewash(vv,no,faces))
+            continue
         if m['name'] in ('trunk','t_trunk'):
             k='Bark'
-            uv=np.stack([(vv[:,0]+vv[:,1]*.77)*1.45,vv[:,2]*.52],1)
-            color=np.array([.33,.279,.217])
+            no,uv,color=bark(vv,no,faces)
+        if ident=='Ground' and m['name']=='hedge':
+            sec[k].extend(planting.hedge(vv,no,uv,color,faces))
+            continue
         if mi in (72,75) and m['name']=='l_floor':
             k='DiningTile'
             uv=vv[:,:2]/3.2
@@ -209,11 +224,10 @@ for mi,mesh in enumerate(data['meshes']):
     phys=0 if mi in [3,10,19,29,43,61,62,70,71] else (2 if 53<=mi<=57 else 1)
     vis=4 if mi in [61,62] else (1 if 53<=mi<=57 else (3 if '首层教室' in name else 0))
     sec,placements,phys,vis=revision.finish(labels[mi],sec,byid[mi],phys,vis)
+    if 53<=mi<=57:
+        groves.append((sec,placements))
+        continue
     chunk(labels[mi],name.lstrip('@').replace('文化楼','文华楼').replace('首层教室','教室').replace('唤醒题字','双面题字'),sec,placements,phys,vis)
-for j in range(5):
-    near=[p for p in byid[53+j] if -372<p['translation'][0]<216 and -356<p['translation'][2]<86]
-    assert len(crown_groups[53+j])>=12
-    chunk('Leaves'+str(j),'林荫 · 细叶 '+str(j+1),{'Spray':crown_groups[53+j]},near,0,2)
 assert len(rotors)==12 and rotor_geo is not None
 rotors=revision.fans
 chunk('FanRotor','吊扇 · 可转动扇叶',{'Enamel':[rotor_geo]},rotors,0,5)
@@ -221,6 +235,13 @@ chunk('Quilts','宿舍 · 床品与折被',*revision.finish('Quilts',Dressing.sl
 chunk('MealService','食堂 · 取餐台与餐具',Dressing.dining(),[{}],0,3)
 chunk('PathLeaves','庭院 · 石径零落叶',Dressing.courtyard(),[{}],0,0)
 revision.append(chunk)
+planting.settle(groves,[crown_groups[i] for i in range(53,58)],out)
+for j,(sec,places) in enumerate(groves):
+    chunk('Grove'+str(j),'林荫 · 行道树 '+str(j+1),sec,places,2,1)
+    near=[p for p in places if -372<p['translation'][0]<216 and -356<p['translation'][2]<86]
+    assert len(crown_groups[53+j])>=12
+    chunk('Leaves'+str(j),'林荫 · 细叶 '+str(j+1),{'Spray':crown_groups[53+j]},near,0,2)
+lawn.append(chunk)
 dst.close()
 (out/'mesh-index.json').write_text(json.dumps(info,indent=2,ensure_ascii=False),encoding='utf8')
 print('Static assets:',len(info),'triangles:',sum(e['triangles'] for e in info),'surface slots:',sum(e['sections'] for e in info),'instances:',sum(e['instances'] for e in info),flush=True)

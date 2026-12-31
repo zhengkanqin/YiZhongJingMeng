@@ -7,9 +7,12 @@ class ACharacter;
 class UCameraComponent;
 class UPointLightComponent;
 class UStaticMeshComponent;
+class UStaticMesh;
+class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class USoundWaveProcedural;
 class UAudioComponent;
+struct FStreamableHandle;
 
 namespace DreamGear
 {
@@ -19,7 +22,7 @@ namespace DreamGear
         Piece, Grip, Support, Magazine, Mechanism, Flame, SleeveRight, SleeveLeft,
         IndexFinger, LoadingGrip, ReleaseGrip, SealHalo, Thumb, TriggerLever, Feed, ViewPartCount
     };
-    enum ESlot : int32 { Empty, Kite, Rook, Reed, Dusk, Pulse, Mist, Ward, Swift, Vault, Veil, Count };
+    enum ESlot : int32 { Empty, Kite, Rook, Reed, Dusk, Pulse, Mist, Ward, Swift, Vault, Veil, Broom, Racket, Sword, Count };
     struct FItem
     {
         const TCHAR *Name,*Category,*Mesh,*Detail;
@@ -31,6 +34,7 @@ namespace DreamGear
     inline bool Rifle(int I){return I==Reed||I==Dusk;}
     inline bool Throwable(int I){return I==Pulse||I==Mist;}
     inline bool Rune(int I){return I>=Ward&&I<=Veil;}
+    inline bool Melee(int I){return I>=Broom&&I<=Sword;}
     UStaticMesh* Mesh(const TCHAR* Name);
     UStaticMeshComponent* Prop(AActor* Owner,USceneComponent* Attach,const TCHAR* Name,bool bFirstPerson=false);
     UMaterialInstanceDynamic* Paint(UStaticMeshComponent* Part,FLinearColor Hue,float Strength,int Slot=0);
@@ -46,6 +50,7 @@ struct FDreamDebris
     FVector Speed=FVector::ZeroVector,Origin=FVector::ZeroVector;
     float Age=0,Duration=0,Factor=1;
     int Selector=0,PracticeId=0;
+    int FlightStep=0;
 };
 
 UCLASS(ClassGroup=(Gameplay),meta=(BlueprintSpawnableComponent))
@@ -59,19 +64,29 @@ public:
     void Resume();
     void Select(int Slot,bool Instant=false);
     void Equip(int Slot);
+    void Cycle(int Direction);
     void Reload();
     void InspectItem();
     void Update(float Dt,APlayerController* Input,bool bMenu,bool bAudio,float BaseFov,bool bAcceptActions=true);
     void MoveCamera(float Dt,FVector2D Look,float Right,bool Sprint,bool Crouched);
     void MixAudio(float* Dest,int32 Length,float SampleStep);
     void BeginAim(bool Held);
-    void Trigger(bool Pressed,bool Held);
+    void Trigger(bool Pressed,bool Held,bool AltPressed=false,bool AltHeld=false);
     void CastRune(int Type);
     void ClearVeil();
     void Practice();
     bool Absorb(float Damage);
+    void TickResources(float Dt);
     bool IsPhasing() const{return Remaining[DreamGear::Veil]>0;}
     float Charge() const { return Recovery; }
+    bool HighToss() const {return bHighToss&&(Recovery>0||Thrown>0);}
+    bool HeavySwing() const {return bHeavy&&MeleeSwing>0;}
+    bool ForecastVisible() const;
+    float ForecastHeight() const {return ArcPeak;}
+    double ForecastError() const {return FVector::Dist(LastBurstPoint,ArcEnd);}
+    float HealthRatio() const { return FMath::Clamp(Health/100.f,0.f,1.f); }
+    static constexpr int MaxEnergy=3;
+    static constexpr float RechargeSeconds=8.f;
     bool Active() const{return bActive;}
     bool Ready() const{return Parts[DreamGear::Piece]!=nullptr;}
     bool Changing() const{return NextSlot!=INDEX_NONE||DrawLeft>.07f;}
@@ -83,12 +98,14 @@ public:
     float InspectTime() const{return Inspect;}
     float Clearance() const{return Wall;}
     bool Obstructed() const{return bBlocked||Wall>.88f;}
-    bool CanSprint() const{return !bAim&&Aim<.23f&&Stance<.16f&&ClockShot<=0&&ReloadLeft<=0&&Inspect<=0&&Recovery<=0&&Thrown<=0;}
+    bool CanSprint() const{return !bAim&&Aim<.23f&&Stance<.16f&&ClockShot<=0&&ReloadLeft<=0&&Inspect<=0&&Recovery<=0&&Thrown<=0&&MeleeSwing<=0;}
     float ViewFov() const;
     bool TargetUp() const{return Target!=nullptr;}
     float SpeedFactor() const;
     float ZoomFactor(float Base) const;
     int Selected=0,Ammo[DreamGear::Count]={};
+    int Quick[3]={DreamGear::Kite,DreamGear::Rook,DreamGear::Reed};
+    void AssignQuick(int Index,int Slot);
     float Remaining[DreamGear::Count]={},Cooldown[DreamGear::Count]={};
     float Aim=0,ReloadLeft=0,DrawLeft=0,HitFlash=0,Spread=0,ShieldFlash=0,PulseFlash=0;
     int Score=0,Shots=0,LastPoints=0,Hits=0;
@@ -98,6 +115,9 @@ public:
     int WheelIndex=-1;
     float WheelHint=0;
     float RunePulse=0;
+    float MeleeSwing=0;
+    float Health=100.f,Recharge=0.f,Exhausted=0.f;
+    int Energy=MaxEnergy;
     int RuneIndex=0;
     FLinearColor Accent=FLinearColor::White;
     FRotator KickOffset=FRotator::ZeroRotator;
@@ -110,6 +130,8 @@ private:
     UPROPERTY(Transient) TObjectPtr<UCameraComponent> Eye;
     UPROPERTY(Transient) TObjectPtr<USceneComponent> Mount;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Parts[15];
+    UPROPERTY(Transient) TMap<int32,TObjectPtr<UStaticMeshComponent>> CachedParts;
+    TSharedPtr<FStreamableHandle> PropStream;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> HaloTint;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> DotTint;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> TrailTint;
@@ -121,7 +143,13 @@ private:
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> LatticeTint;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> SparkTint;
     UPROPERTY(Transient) TObjectPtr<UPointLightComponent> CharmLight;
-    struct FSoundEvent { int Type=0; float Amp=1,Phase=0,Length=0,Noise=0,Bass=0,Roll=0; };
+    UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> ArcDashes;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ArcRing;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ArcBounce;
+    TArray<FTransform> DashPoses;
+    FVector ArcEnd=FVector::ZeroVector,LastBurstPoint=FVector::ZeroVector;
+    float ArcPeak=0;
+    struct FSoundEvent { int Type=0; float Amp=1,Phase=0,Length=0,Noise=0,Bass=0,Roll=0; bool bHeavyStrike=false; };
     TArray<FSoundEvent> SoundEvents;
     FRandomStream SoundStream{31933};
     TArray<FDreamDebris> Debris;
@@ -148,15 +176,27 @@ private:
     void UpdateClearance(float Dt);
     void DecayKick(float Dt);
     float RestHeight=89,RestJump=350,Clock=0,Stride=0,Bob=0,Sideways=0,Run=0,LastUp=0,Landing=0,Stance=0;
-    float Punch=0,SideKick=0,Pitch=0,Yaw=0;
+    float Punch=0,SideKick=0,Pitch=0,Yaw=0,EyeDrop=0;
     float Recovery=0,ClockShot=0,Thrown=0,Inspect=0,OutOfAmmo=0,FireDelay=0,CastTime=0;
     int Windup=0;
     float CastPower=0;
+    bool bHighToss=false,bHeavy=false,bQueuedHeavy=false;
+    float SwingLength=0,HitStop=0;
+    float ImpactPhase() const {return bHeavy?.548f:.416f;}
+    void PoseMelee(FVector& Home,FRotator& Orient) const;
+    void Swing(bool Heavy);
+    void TickMelee(float Dt,bool Cancel);
+    void CancelThrow();
+    FVector ThrowHand() const {return bHighToss?FVector(44.6,4.5,-2.4):FVector(45.7,5.1,-12.2);}
+    void UpdateForecast();
+    void LaunchParams(FVector& At,FVector& Velocity,float& Duration) const;
+    void AdvanceCanister(FDreamDebris& Fx,float Dt);
     void ReleaseThrow();
     bool bActive=false,bSound=true,bAim=false,bReloadClick=false,bReadyClick=false;
     bool SafeStand(FVector Here,FVector& Valid) const;
     void Position(float Dt);
     void Fire();
+    void MeleeHit();
     void Throw();
     void AdvanceFX(float Dt);
     void Burst(FVector At,int Kind,int PracticeAtRelease);

@@ -156,6 +156,14 @@ def base():
         road(-134,y,-106,y,5.5,False,.039,'pave');road(-53,y,-38,y,5.5,False,.04,'pave')
     road(45,153,45,298,6,False,.039,'pave')
     road(-45,213,56,213,7,True,.033)
+    # Shared metre coordinates for the map, GLB and UE's incremental walkway mesh.
+    # Each segment is [surface, east, north, east2, north2, width, top].
+    import json
+    from pathlib import Path
+    links=json.loads(Path(__file__).with_name('path_links.json').read_text(encoding='utf8'))
+    for sector in links.values():
+        for surf,x,y,X,Y,w,z in sector:
+            road(x,y,X,Y,w,False,z,surf)
     road(63,165,63,209,5,False,.039,'sidewalk')
     road(-14,214,-14,293,26,False,.014,'sidewalk');road(12,214,12,293,25.99,False,.014,'sidewalk')
     for x in [-21,21]:

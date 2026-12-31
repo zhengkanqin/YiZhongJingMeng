@@ -48,7 +48,14 @@ def surface(mat,col,vertices,triangles,normals=None,uv=None):
     normals=vec(normals)
     if normals.ndim==1:normals=np.tile(normals,(len(pos),1))
     normals/=np.maximum(1.e-10,np.linalg.norm(normals,axis=1))[:,None]
-    if uv is None:uv=(pos@a([[.39,.12],[.17,.34],[.13,-.36]]))
+    if uv is None:
+        if mat in ('Parker','Oxide','SilkSteel'):
+            uv=pos@a([[.056,.009],[.013,.083],[-.016,-.105]])
+        elif mat=='Bamboo':
+            uv=pos@a([[.139,.01],[.15,.006],[.001,.052]])
+        elif mat in ('Grip','Glove','Ripstop','Cloth'):
+            uv=pos@a([[.135,.058],[.087,.144],[.08,-.137]])
+        else:uv=pos@a([[.39,.12],[.17,.34],[.13,-.36]])
     # UE fronts use clockwise vertex order.
     v1,v2,v3=pos[idx.T];ab=np.cross(v2-v1,v3-v1)
     ok=np.linalg.norm(ab,axis=1)>1e-8
@@ -425,46 +432,18 @@ def orb(variant):
     for j in range(5 if pulse else 3):
         box((-3.73,-.785+j*(.39 if pulse else .78),.238),(.055,.152,2.019),light,'Print',.013,rot(X,-18 if pulse else 21))
 def charms():
-    # A folded paper talisman with a unique line sigil, ties and brass coin.
-    for j,name in enumerate(('Ward','Swift','Vault','Veil')):
-        start(name)
-        col=['7ddddf','f2be65','acd679','c394ed'][j]
-        tint=['244950','7b4228','334835','44305b'][j]
-        def pos(y,z,layer=0):
-            return vec((.213*sin(z*.47)+.029*y*y-layer*.024,y,z))
-        def paper(y,z,w,h,color,layer,m='Paper'):
-            row=24 if h>4 else 5
-            v=[pos(yy,zz,layer) for zz in np.linspace(z-h/2,z+h/2,row) for yy in np.linspace(y-w/2,y+w/2,13)]
-            surface(m,color,v,grid(13,row),-X)
-        paper(0,5.123,6.931,17.61,tint,0)
-        paper(0,5.183,6.551,17.044,'c69f58',1,'Parker')
-        paper(0,5.183,6.239,16.636,tint,2)
-        paper(0,5.183,5.817,16.032,'e1d6ac',3)
-        def trail(points,r=.072,cc='8e2e1d',mm='Print',layer=6):
-            wire([pos(y,z,layer) for y,z in points],r,cc,mm,7)
-        for s in (-1,1):
-            trail([(s*2.57,z) for z in np.linspace(-2.57,12.84,27)],.031)
-            for z in (.26,12.671):
-                trail([(s*2.496,z-.646),(s*1.796,z-.646),(s*1.796,z),(s*2.49,z)],.061)
-        trail([(-1.93,10.838),(.084,12.697),(1.931,10.838),(.084,11.47),(-1.93,10.838)],.106)
-        trail([(-1.799,10.327),(1.42,10.312),(-1.54,9.041),(.26,9.635),(.261,8.546)],.121)
-        for yy in (-1.444,1.362):
-            trail([(yy,10.764),(yy*.84,10.111),(yy*1.155,9.388),(yy,9.023)],.101)
-        trail([(-1.98,6.241),(-.186,8.761),(1.945,6.241),(.134,3.224),(-1.98,6.241)],.1,tint)
-        figures=[[(0,7.993),(-1.18,7.312),(-.897,5.621),(0,4.34),(.907,5.626),(1.178,7.314),(0,7.993)],
-                 [(-1.35,6.561),(.924,7.881),(-.24,6.31),(1.441,6.67),(-.787,4.761)],
-                 [(-1.309,5.59),(.053,7.667),(1.281,5.59),(0,6.347),(0,4.327)],
-                 [(.009,7.88),(-1.186,6.071),(.556,6.596),(.85,5.82),(-.28,4.69),(-.909,5.897),(1.292,6.671)]]
-        trail(figures[j],.194,tint,'Print',9)
-        trail(figures[j],.108,col,'Glow',17)
-        for i in range(3):trail([(-1.64+i*.18,2.621-.703*i),(1.51,2.865-.711*i),(0,2.148-.703*i)],.09)
-        ring(pos(0,12.472,11),.516,.141,brass,'Parker',identity,22)
-        for sign in (-1,1):
-            wire([pos(0,12.612,16),pos(sign*.38,13.22,12),pos(sign*.25,14.44,12),pos(0,14.59,12)],.114,'922b1b')
+    import Talismans
+    Talismans.build(sys.modules[__name__])
+
+def melee():
+    import CloseProps
+    CloseProps.build(sys.modules[__name__])
 
 def extras():
     import PropEffects
     PropEffects.build(sys.modules[__name__])
+    import StudyProps
+    StudyProps.build(sys.modules[__name__])
     start('Target')
     # Same 1.84 cm spacing as the scoring function in DreamGear. Coloured bands and
     # fine rules distinguish all ten values, with a brass rim and a luminous centre.
@@ -480,25 +459,6 @@ def extras():
         t=j*pi*.5
         tube((-.632,2.36*cos(t),2.36*sin(t)),(-.632,17.83*cos(t),17.83*sin(t)),.073,'f8f3de','Print',6)
     tube((-.531,0,0),(-.657,0,0),.711,'eaae59','Glow',18)
-    start('Sheet')
-    box((0,0,0),(29.73,21.2,.256),'eae4d6','Paper',.068)
-    for s in (-1,1):
-        box((.02,9.46*s,.151),(27.27,.045,.031),'5c5144','Print',0)
-    box((12.452,0,.165),(.147,18.823,.035),'5c5144','Print',0)
-    for i in range(15):
-        box((13.36,-4.12+.577*i,.162),(.701,.333,.047),'322921','Print',0)
-    for i in range(8):
-        u=10.79-i*3.147
-        box((u,-8.164,.16),(.537,.55,.047),'801e1b','Print',0)
-        for j in range(2):
-            for k in range(9):
-                box((u-.627*j,-6.494+k*1.717,.167),(.173,rng.uniform(.894,1.681),.046),'66635d','Print',0)
-        box((u-1.69,-2.895,.158),(.036,8.585,.047),'393e41','Print',0)
-    # Capped black fountain pen with clip.
-    tube((-7.92,12.178,.687),(5.65,11.231,.687),.522,'222632','Parker',18)
-    tube((-8.463,12.216,.687),(-7.91,12.178,.687),.287,brass,'Parker',16,r2=.504)
-    tube((1.861,11.50,.687),(2.106,11.478,.687),.545,'ddb880','Parker',20)
-    box((4.196,11.321,1.281),(3.07,.315,.133),'b18744','Parker',.034,angle(-4))
     start('Rain')
     # A single inexpensive weather layer, placed on the outside of the lab windows.
     quad('RainFilm','ffffff',[(0,-1,-1),(0,1,-1),(0,1,1),(0,-1,1)],-X)
@@ -519,9 +479,6 @@ def watcher():
 def mats():
     # PowerVal, Phase and DyeColor are runtime material instance parameters.
     speck='''float2 q=floor(Coord*112.0); float grain=frac(52.982*frac(dot(q,float2(.06711056,.00583715))));'''
-    brushed=speck+'''
-        float hair=sin(Coord.y*441.+9.*sin(Coord.x*.79)+.7*grain);
-        float score=pow(abs(sin(Coord.y*53.+Coord.x*6.)),62.)*step(.82,sin(Coord.x*1.871+Coord.y*7.3));'''
     cloth='''float2 F=abs(frac(float2(Coord.x+Coord.y*.52,Coord.y-Coord.x*.54)*27.)-.5)*2.;
         float thread=saturate(.37+.42*F.x+.37*F.y);'''
     ink=speck+'''return Paint.rgb*(.83+.24*grain+.07*sin(Coord.y*311.))*DyeColor;'''
@@ -579,20 +536,19 @@ def mats():
         return DyeColor*haze*PowerVal;
     """
     return {
-        'Glove':(0,cloth+speck+"""
-            float pores=smoothstep(.32,.47,length(frac(Coord*44.+.026*grain)-.5));
-            return Paint.rgb*float3(.481,.643,.871)*(.46+.28*thread+.16*pores+.24*grain);
-        """,'return .018;',speck+'return .638+.212*grain;','return Paint.rgb*float3(.31,.38,.43);',None),
-        'Ripstop':(0,cloth+speck+"""
-            float2 st=abs(frac(Coord*3.64)-.5);
-            float grid=max(st.x,st.y);
-            return Paint.rgb*float3(.637,.763,.881)*(.381+.372*thread+.241*grain+.198*smoothstep(.43,.49,grid));
-        """,None,cloth+'return .86-.141*thread;','return Paint.rgb*float3(.23,.28,.32);',None),
-        'Parker':(0,brushed+'return Paint.rgb*(.84+.22*grain+.082*hair)+(.0045+score*.029);', 'return .78;',brushed+'return clamp(.36+.114*(grain-.5)+.035*hair-.084*score,.18,.54);','return float3(.28,.36,.46)*Paint.rgb*PowerVal;',None),
-        'Oxide':(0,ink,'return .46;',speck+'return .44+grain*.1;','return Paint.rgb*.14*PowerVal;',None),
-        'Grip':(0,cloth+'return Paint.rgb*(.652+.237*thread);','return .045;',cloth+'return .69-.076*thread;','return Paint.rgb*float3(.20,.257,.315)*PowerVal;',None),
+        'Glove':(0,'return Paint.rgb*float3(.86,.88,.85)*(.31+1.12*Grain.r);','return .018;','return Grain.g;','return Paint.rgb*.082;',None),
+        'Ripstop':(0,'return Paint.rgb*(.24+1.32*Grain.r);',None,'return .21+.83*Grain.g;','return Paint.rgb*.089;',None),
+        'Parker':(0,'return Paint.rgb*(.32+1.37*Grain.r)+float3(.17,.18,.18)*Grain.b;',
+            'return .76+.19*Grain.b;','return clamp(Grain.g,.20,.59);','return float3(.16,.19,.21)*Paint.rgb*PowerVal;',None),
+        'Oxide':(0,'return Paint.rgb*(.34+1.11*Grain.r)*DyeColor+.041*Grain.b;','return .47;','return Grain.g;','return Paint.rgb*.089*PowerVal;',None),
+        'Grip':(0,'return Paint.rgb*(.20+1.27*Grain.r);','return .042;','return Grain.g;','return Paint.rgb*.092*PowerVal;',None),
         'Cloth':(0,cloth+'return Paint.rgb*(.62+.434*thread);',None,cloth+'return .9-.117*thread;','return Paint.rgb*.14*PowerVal;',None),
-        'Paper':(0,ink,None,'return .83;','return Paint.rgb*.108*PowerVal;',None),
+        'Paper':(0,'return Paint.rgb*(.33+Grain.r)*DyeColor;',None,'return Grain.g;','return Paint.rgb*.108*PowerVal;',None),
+        'Bamboo':(0,'return Paint.rgb*(.24+1.29*Grain.r);',None,'return Grain.g;','return Paint.rgb*.069;',None),
+        'SilkSteel':(0,'return Paint.rgb*(.39+1.13*Grain.r)+.073*Grain.b;','return .87;',
+            'return clamp(Grain.g,.14,.44);','return Paint.rgb*float3(.102,.148,.196);',None),
+        'Talisman':(0,'return Paint.rgb*(.21+1.28*Grain.r);',None,'return Grain.g;','return Paint.rgb*.105;',None),
+        'ExamPage':(0,'return Grain.rgb*Paint.rgb*.40;',None,'return .917;','return Grain.rgb*Paint.rgb*.632*PowerVal;',None),
         'Print':(0,ink,'return .18;','return .44;','return Paint.rgb*.21*PowerVal;',None),
         'Glow':(1,None,None,None,'return Paint.rgb*DyeColor*(5.9*PowerVal);',None),
         'Optic':(3,None,None,None,'return Paint.rgb*.24;','return .085;'),
@@ -628,7 +584,7 @@ def export(argv=None):
     import WeaponDetail
     for i in range(2):pistol(i);rifle(i);orb(i);WeaponDetail.trigger(sys.modules[__name__],bool(i))
     hands()
-    charms();extras();watcher()
+    charms();melee();extras();watcher()
     import PropEffects
     materials=mats()
     materials.update(PropEffects.shaders())
@@ -640,11 +596,16 @@ def export(argv=None):
         def put(i):f.write(struct.pack('<i',i))
         def string(v):
             b=(v or '').encode('utf8');put(len(b));f.write(b)
-        put(0x5a4a0401);put(len(keys));put(int(args.reuse))
+        put(0x5a4a0501);put(len(keys));put(int(args.reuse))
+        import PropFinish
         for key,data in materials.items():
             string(key)
             if not args.reuse:
                 put(data[0])
+                maps=PropFinish.maps(key)
+                put(len(maps))
+                for pixels in maps:
+                    put(pixels.shape[1]);put(pixels.shape[0]);f.write(pixels.tobytes())
                 for channel in data[1:]:string(channel)
         put(len(selected))
         for name in selected:

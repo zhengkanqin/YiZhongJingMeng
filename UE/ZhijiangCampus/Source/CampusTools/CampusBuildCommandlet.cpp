@@ -15,6 +15,8 @@
 #include "ImageUtils.h"
 #include "ImageCore.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
+#include "Materials/MaterialExpressionPerInstanceFadeAmount.h"
+#include "Materials/MaterialExpressionTwoSidedSign.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -39,6 +41,7 @@
 #include "Materials/MaterialExpressionMultiply.h"
 #include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionTextureSample.h"
+#include "Materials/MaterialExpressionTextureSampleParameter2D.h"
 #include "Materials/MaterialExpressionPanner.h"
 #include "UObject/SavePackage.h"
 #include "Misc/PackageName.h"
@@ -94,11 +97,19 @@ UTexture2D* Texture(FInput& IO,const FString& Id,bool Normal)
     check(W>0 && H>0 && W<=8192 && H<=8192);
     TArray<uint8> Bytes; Bytes.SetNumUninitialized(W*H*4);
     IO.Bytes(Bytes.GetData(),Bytes.Num());
-    UTexture2D* T=Make<UTexture2D>(TEXT("Textures"),TEXT("T_")+Id+(Normal?TEXT("_N"):TEXT("_D")));
+    const bool FirstPerson=Id.StartsWith(TEXT("FP_"));
+    UTexture2D* T=Make<UTexture2D>(FirstPerson?TEXT("Props"):TEXT("Textures"),TEXT("T_")+Id+(Normal?TEXT("_N"):TEXT("_D")));
     T->Source.Init(W,H,1,1,TSF_BGRA8,Bytes.GetData());
     T->SRGB=!Normal;
     T->CompressionSettings=Normal?TC_Normalmap:TC_Default;
     T->LODGroup=Normal?TEXTUREGROUP_WorldNormalMap:TEXTUREGROUP_World;
+    if(FirstPerson)
+    {
+        T->NeverStream=true;
+        T->LODGroup=Normal?TEXTUREGROUP_WeaponNormalMap:TEXTUREGROUP_Weapon;
+        if(!Normal)T->CompressionSettings=TC_BC7;
+        T->MipGenSettings=Normal?TMGS_SimpleAverage:TMGS_Sharpen2;
+    }
     if(Id.StartsWith(TEXT("print_"))||Id==TEXT("Board")||Id==TEXT("Spray"))
     {
         T->AddressX=TA_Clamp;T->AddressY=TA_Clamp;
@@ -117,13 +128,24 @@ template<class T> T* Node(UMaterial* M,int X,int Y)
     M->GetExpressionCollection().AddExpression(E);
     return E;
 }
-UMaterial* MakeMaterial(FInput& IO)
+UMaterial* MakeMaterial(FInput& IO,bool ReuseDisplayTexture=false)
 {
     const FString Key=IO.Text();
     const int32 Textures=IO.Num();
     UE_LOG(LogTemp,Display,TEXT("Creating material %s"),*Key);
-    UTexture2D* Color=Textures>0 ? Texture(IO,Key,false):nullptr;
-    UTexture2D* Normal=Textures>1 ? Texture(IO,Key,true):nullptr;
+    UTexture2D* Color=Textures>0&&!ReuseDisplayTexture ? Texture(IO,Key,false):nullptr;
+    UTexture2D* Normal=Textures>1&&!ReuseDisplayTexture ? Texture(IO,Key,true):nullptr;
+    if(ReuseDisplayTexture&&Key.StartsWith(TEXT("print_lcd")))
+    {
+        const FString Id=TEXT("T_")+Key+TEXT("_D");
+        Color=LoadObject<UTexture2D>(nullptr,*(TEXT("/Game/Campus/Textures/")+Id+TEXT(".")+Id));
+        check(Color);
+        for(int I=0;I<Textures;I++)
+        {
+            int32 W=IO.Num(),H=IO.Num();
+            IO.Raw->Seek(IO.Raw->Tell()+int64(W)*H*4);
+        }
+    }
     UMaterial* Mat=Make<UMaterial>(TEXT("Materials"),TEXT("M_")+Key);
     Mat->PreEditChange(nullptr);
     Mat->TwoSided=true;Mat->SetUsageByFlag(MATUSAGE_InstancedStaticMeshes,true);
@@ -213,14 +235,62 @@ UMaterial* MakeMaterial(FInput& IO)
     if(Key==TEXT("leaf")||Key==TEXT("Spray"))
     {
         Mat->SetShadingModel(MSM_TwoSidedFoliage);
-        MD->SubsurfaceColor.Connect(0,Scale(Albedo,Float(.45f,-640,165),-315,320));
+        MD->SubsurfaceColor.Connect(0,Scale(Albedo,Float(.30f,-640,165),-315,320));
+        Gloss=.89f;
+    }
+    if(Key==TEXT("grass"))
+    {
+        // One extra low-frequency colour sample at a rotated world-space scale
+        // breaks the repetition across the long strips between roads and halls.
+        auto* P=Node<UMaterialExpressionWorldPosition>(Mat,-1530,670);
+        P->WorldPositionShaderOffset=WPT_ExcludeAllShaderOffsets;
+        auto* UV=Node<UMaterialExpressionCustom>(Mat,-1280,670);
+        UV->OutputType=CMOT_Float2;
+        UV->Inputs.SetNum(1);
+        UV->Inputs[0].InputName=TEXT("Here");
+        UV->Inputs[0].Input.Connect(0,P);
+        UV->Code=TEXT("return float2(Here.x*.78+Here.y*.62,Here.y*.78-Here.x*.62)/2773.;");
+        auto* Meadow=Node<UMaterialExpressionTextureSample>(Mat,-950,700);
+        Meadow->Texture=Color;Meadow->SamplerType=SAMPLERTYPE_Color;
+        Meadow->Coordinates.Connect(0,UV);
+        auto* Tone=Node<UMaterialExpressionCustom>(Mat,-596,757);
+        Tone->OutputType=CMOT_Float3;
+        Tone->Inputs.SetNum(1);
+        Tone->Inputs[0].InputName=TEXT("FieldTint");
+        Tone->Inputs[0].Input.Connect(0,Meadow);
+        Tone->Code=TEXT("return .80+FieldTint*float3(.62,.44,.63);");
+        Albedo=Scale(Albedo,Tone,-365,-91);
+        Gloss=.94f;
+    }
+    if(Key==TEXT("GrassTips"))
+    {
+        // Thin blades use the same upward normals as the turf on both sides.
+        // Cancel the engine's automatic normal flip on back-facing triangles.
+        auto* Up=Node<UMaterialExpressionConstant3Vector>(Mat,-1150,300);
+        Up->Constant=FLinearColor(0.f,0.f,1.f);
+        auto* Sign=Node<UMaterialExpressionTwoSidedSign>(Mat,-1150,458);
+        MD->Normal.Connect(0,Scale(Up,Sign,-551,420));
+        // Settle the opaque blades below the ground as they reach the cull
+        // radius. No masked fragments, individual ticking or grass shadow pass.
+        auto* Fade=Node<UMaterialExpressionPerInstanceFadeAmount>(Mat,-1140,620);
+        auto* Bend=Node<UMaterialExpressionCustom>(Mat,-560,635);
+        Bend->OutputType=CMOT_Float3;
+        Bend->Inputs.SetNum(1);
+        Bend->Inputs[0].InputName=TEXT("NearWeight");
+        Bend->Inputs[0].Input.Connect(0,Fade);
+        Bend->Code=TEXT("return float3(0.,0.,-26.*(1.-NearWeight));");
+        MD->WorldPositionOffset.Connect(0,Bend);
+        Gloss=.94f;
     }
     if(Key==TEXT("Spray"))
     {
         Mat->BlendMode=BLEND_Masked;
         Mat->OpacityMaskClipValue=.335f;
-        MD->OpacityMask.Connect(4,Diffuse);
-        Gloss=.78f;
+        auto* Fade=Node<UMaterialExpressionPerInstanceFadeAmount>(Mat,-981,315);
+        auto* Alpha=Scale(Diffuse,Fade,-510,347);
+        Alpha->A.Connect(4,Diffuse);
+        MD->OpacityMask.Connect(0,Alpha);
+        Gloss=.88f;
     }
     if(Key==TEXT("Spray")||Key==TEXT("FlagCloth"))
     {
@@ -251,9 +321,57 @@ UMaterial* MakeMaterial(FInput& IO)
     if(Key==TEXT("Lamps")||Key.StartsWith(TEXT("print_lcd")))
     {
         const bool IsLamp=Key==TEXT("Lamps");
-        auto* Amount=Factor(TEXT("Glow"),IsLamp?2.8f:.14f,-600,130);
-        MD->EmissiveColor.Connect(0,Scale(Albedo,Amount,-280,240));
-        if(!IsLamp)Albedo=Scale(Albedo,Factor(TEXT("Power"),.045f,-640,-430),-300,-350);
+        // The same mesh can contain lights in several rooms on different floors.
+        // Read the shared nearest-neighbour circuit atlas in world coordinates so
+        // both static wings and instanced fixtures can answer a single rocker.
+        auto* Position=Node<UMaterialExpressionWorldPosition>(Mat,-1500,350);
+        Position->WorldPositionShaderOffset=WPT_ExcludeAllShaderOffsets;
+        auto* Address=Node<UMaterialExpressionCustom>(Mat,-1200,360);
+        Address->Inputs.SetNum(1);
+        Address->Inputs[0].InputName=TEXT("Here");
+        Address->Inputs[0].Input.Connect(0,Position);
+        Address->OutputType=CMOT_Float3;
+        Address->Code=TEXT(
+            "float3 p=Here*.01; float level=floor((p.z-.1)/3.78);"
+            "if(p.x<0)level=0;"
+            "else if(p.y < -215. && p.x > 147.)level=floor((p.z-.10)/3.5);"
+            "else if(abs(p.y)<62. && p.x>175. && p.x<211.)level=floor((p.z-1.)/4.1);"
+            "else if(p.y < -120. && p.x>224.)level=step(4.4,p.z);"
+            "level=clamp(level,0.,5.);"
+            "float2 pixel=clamp(floor(p.xy)+float2(128.,352.),0.,511.)+.5;"
+            "pixel.y+=512.*floor(level/3.); return float3(pixel/float2(512.,1024.),fmod(level,3.));");
+        auto* Lookup=Node<UMaterialExpressionCustom>(Mat,-966,383);
+        Lookup->Inputs.SetNum(1);
+        Lookup->Inputs[0].InputName=TEXT("Cell");
+        Lookup->Inputs[0].Input.Connect(0,Address);
+        Lookup->OutputType=CMOT_Float2;
+        Lookup->Code=TEXT("return Cell.xy;");
+        auto* Circuits=Node<UMaterialExpressionTextureSampleParameter2D>(Mat,-712,530);
+        Circuits->Texture=LoadObject<UTexture2D>(nullptr,TEXT("/Engine/EngineResources/WhiteSquareTexture.WhiteSquareTexture"));
+        check(Circuits->Texture);
+        Circuits->ParameterName=TEXT("RoomCircuits");
+        Circuits->SamplerType=SAMPLERTYPE_Color;
+        Circuits->UpdateParameterGuid(true,true);
+        Circuits->Coordinates.Connect(0,Lookup);
+        auto Power=[&](FName KeyName,float Default,int Y)
+        {
+            auto* Gate=Node<UMaterialExpressionCustom>(Mat,-362,Y);
+            Gate->OutputType=CMOT_Float1;
+            Gate->Inputs.SetNum(4);
+            Gate->Inputs[0].InputName=TEXT("Cell");
+            Gate->Inputs[0].Input.Connect(0,Address);
+            Gate->Inputs[1].InputName=TEXT("Levels");
+            Gate->Inputs[1].Input.Connect(0,Circuits);
+            Gate->Inputs[2].InputName=TEXT("GlobalValue");
+            Gate->Inputs[2].Input.Connect(0,Factor(KeyName,Default,-764,Y-24));
+            Gate->Inputs[3].InputName=TEXT("LitValue");
+            Gate->Inputs[3].Input.Connect(0,Float(Default,-764,Y+123));
+            // White follows the master setting, dark cells are off, mid-grey is on.
+            Gate->Code=TEXT("float v=(Cell.z<.5?Levels.r:Cell.z<1.5?Levels.g:Levels.b); return v>.8?GlobalValue:(v<.03?.001:LitValue);");
+            return Gate;
+        };
+        MD->EmissiveColor.Connect(0,Scale(Albedo,Power(TEXT("Glow"),IsLamp?2.8f:.14f,165),-110,230));
+        if(!IsLamp)Albedo=Scale(Albedo,Power(TEXT("Power"),.045f,-514),-115,-350);
     }
     MD->BaseColor.Connect(0,Albedo);
     MD->Roughness.Connect(0,Factor(TEXT("Roughness"),Gloss,-305,-55));
@@ -293,7 +411,7 @@ FChunk ReadMesh(FInput& IO,const TArray<UMaterial*>& Materials,bool LoadOnly,con
         check(C.Mesh);
         return C;
     }
-    auto* Mesh=Make<UStaticMesh>(bProp?TEXT("Props"):TEXT("Mesh"),TEXT("SM_")+C.Name);C.Mesh=Mesh;
+    auto* Mesh=Make<UStaticMesh>(bProp||C.Visual==8?TEXT("Props"):TEXT("Mesh"),TEXT("SM_")+C.Name);C.Mesh=Mesh;
     FMeshDescription Description;
     FStaticMeshAttributes Attr(Description);
     Attr.Register();
@@ -307,7 +425,7 @@ FChunk ReadMesh(FInput& IO,const TArray<UMaterial*>& Materials,bool LoadOnly,con
         UMaterial* M=Materials[MatIndex];
         FName Slot=M->GetFName();
         Mesh->GetStaticMaterials().Emplace(M,Slot,Slot);
-        FMeshSectionInfo Sec(k);Sec.bEnableCollision=C.Collision==1;
+        FMeshSectionInfo Sec(k);Sec.bEnableCollision=C.Collision==1&&Slot!=TEXT("M_Spray");
         Sec.bCastShadow=!(M->GetName()==TEXT("M_Clear"));
         Mesh->GetSectionInfoMap().Set(0,k,Sec);
         Mesh->GetOriginalSectionInfoMap().Set(0,k,Sec);
@@ -356,8 +474,9 @@ FChunk ReadMesh(FInput& IO,const TArray<UMaterial*>& Materials,bool LoadOnly,con
     S.bRecomputeNormals=false;S.bRecomputeTangents=false;S.bUseMikkTSpace=false;
     S.bRemoveDegenerates=true;S.bGenerateLightmapUVs=false;S.bUseFullPrecisionUVs=true;
     S.bGenerateDistanceFieldAsIfTwoSided=false;
-    S.DistanceFieldResolutionScale=(C.Visual==2||C.Visual==4||C.Visual==5||C.Visual==6||C.Visual==7||C.Name==TEXT("Ground")||C.Name==TEXT("Perimeter"))?0.f:1.f;
-    S.MaxLumenMeshCards=(C.Visual==2||C.Visual==5||C.Visual==6||C.Visual==7)?0:24;
+    const bool Detail=C.Visual==2||C.Visual==5||C.Visual==6||C.Visual==7||C.Visual==9;
+    S.DistanceFieldResolutionScale=(Detail||C.Visual==4||C.Name==TEXT("Ground")||C.Name==TEXT("Perimeter"))?0.f:1.f;
+    S.MaxLumenMeshCards=Detail?0:24;
     Mesh->SetLightMapCoordinateIndex(0);
     Mesh->CreateMeshDescription(0,MoveTemp(Description)); Mesh->CommitMeshDescription(0);
     Mesh->CreateBodySetup();
@@ -366,9 +485,19 @@ FChunk ReadMesh(FInput& IO,const TArray<UMaterial*>& Materials,bool LoadOnly,con
     BS->CollisionTraceFlag=C.Collision==1?CTF_UseComplexAsSimple:CTF_UseSimpleAsComplex;
     if(C.Collision==2)
     {
-        FKBoxElem Base(40.f,40.f,312.f);
-        Base.Center=FVector(0,0,156.f);
-        BS->AggGeom.BoxElems.Add(Base);
+        // A single rounded proxy follows the whitewashed base of the trunk.
+        // Leaf fans and the open gaps between branches never block movement.
+        FKSphylElem Trunk(26.f,258.f);
+        Trunk.Center=FVector(0,0,151.);
+        BS->AggGeom.SphylElems.Add(Trunk);
+    }
+    if(C.Collision==3)
+    {
+        // DoorProps.py uses a 90x228 cm hinged leaf. Both collision and visible
+        // geometry inherit exactly the same per-instance scale and rotation.
+        FKBoxElem Leaf(90.f,6.5f,228.f);
+        Leaf.Center=FVector(45.,0.,114.);
+        BS->AggGeom.BoxElems.Add(Leaf);
     }
     BS->InvalidatePhysicsData();
     Mesh->Build(false);
@@ -421,19 +550,27 @@ void Place(UWorld* World,const FChunk& C)
         Inst->SetStaticMesh(C.Mesh);
         Inst->RegisterComponent();
         Inst->AddInstances(C.Places,false,false,false);
-        if(C.Visual==2)Inst->SetCullDistances(11000,16600);
+        if(C.Visual==2)
+        {
+            Inst->SetCullDistances(5600,8600);
+            Inst->SetWorldPositionOffsetDisableDistance(4600);
+        }
+        if(C.Visual==9)Inst->SetCullDistances(1550,2350);
         if(C.Visual==6)Inst->SetCullDistances(4650,5800);
         if(C.Visual==7)Inst->SetCullDistances(2310,3100);
     }
     Comp->SetCollisionProfileName(C.Collision?UCollisionProfile::BlockAll_ProfileName:UCollisionProfile::NoCollision_ProfileName);
     Comp->SetGenerateOverlapEvents(false);
-    if(C.Visual==4)Comp->SetCastShadow(false);
+    // The solid tree core and boughs provide the silhouettes in the shadow map.
+    if(C.Visual==2||C.Visual==4||C.Visual==9)Comp->SetCastShadow(false);
+    if(C.Visual==2||C.Visual==9)Comp->SetCanEverAffectNavigation(false);
     if(C.Visual==2||C.Visual>=6)Comp->bAffectDistanceFieldLighting=false;
     Item->SetActorLabel(C.Label);
     Item->Tags.Add(FName(*C.Name));
     FString Group=TEXT("Campus/Architecture");
     if(C.Visual==3||C.Visual>=6)Group=TEXT("Campus/Interiors");
     if(C.Visual==1||C.Visual==2)Group=TEXT("Campus/Trees");
+    if(C.Visual==9)Group=TEXT("Campus/Landscape/Grass");
     if(C.Visual==4)Group=TEXT("Campus/Horizon");
     if(C.Name==TEXT("Ground")||C.Name==TEXT("Perimeter")||C.Name==TEXT("Lake")||C.Name==TEXT("Plaza"))Group=TEXT("Campus/Landscape");
     Item->SetFolderPath(FName(*Group));
@@ -572,19 +709,51 @@ UCampusBuildCommandlet::UCampusBuildCommandlet()
     IsClient=false;IsEditor=true;IsServer=false;
     ShowErrorCount=true;LogToConsole=true;
 }
+int32 MakeDoorProps(const FString& File)
+{
+    using namespace CampusBake;
+    FInput Input(File);
+    if(!Input.Raw||Input.Num()!=0x524f4f44)return 31;
+    const int32 NM=Input.Num();
+    if(NM<1||NM>8)return 32;
+    TArray<UMaterial*> Materials;
+    for(int32 I=0;I<NM;++I)
+    {
+        const FString Id=Input.Text();
+        const int32 Images=Input.Num();
+        if(Images!=0)return 33;
+        UMaterial* M=LoadObject<UMaterial>(nullptr,*(TEXT("/Game/Campus/Materials/M_")+Id+TEXT(".M_")+Id));
+        if(!M)return 34;
+        Materials.Add(M);
+    }
+    const int32 Count=Input.Num();
+    if(Count<1||Count>8)return 35;
+    for(int32 I=0;I<Count;++I)
+    {
+        FChunk C=ReadMesh(Input,Materials,false,{},false);
+        if(!C.Mesh)return 36;
+    }
+    FAssetCompilingManager::Get().FinishAllCompilation();
+    UE_LOG(LogTemp,Display,TEXT("ROOM_DOOR_ASSETS_SAVED=%d"),Count);
+    return Input.Raw->Tell()==Input.Raw->TotalSize()&&!Input.Raw->IsError()?0:37;
+}
 int32 UCampusBuildCommandlet::Main(const FString& Params)
 {
     using namespace CampusBake;
     FString File;
     if(FParse::Value(*Params,TEXT("DreamProps="),File))return MakeProps(File);
+    if(FParse::Value(*Params,TEXT("DoorProps="),File))return MakeDoorProps(File);
     // Menu textures are separate from the map. Reimport UI without touching the album or geometry.
     const bool bMenu=FParse::Value(*Params,TEXT("MenuArt="),File);
-    if (bMenu || FParse::Value(*Params,TEXT("Album="),File))
+    const bool bField=FParse::Value(*Params,TEXT("FieldArt="),File);
+    if (bMenu || bField || FParse::Value(*Params,TEXT("Album="),File))
     {
         const TCHAR* Names[]={TEXT("T_NightGate"),TEXT("T_DreamTitle"),TEXT("T_Ink")};
-        for(int32 Entry=0;Entry<(bMenu ? UE_ARRAY_COUNT(Names) : 1);++Entry)
+        const TCHAR* Field[]={TEXT("T_CampusChart"),TEXT("T_FieldInk")};
+        for(int32 Entry=0;Entry<(bMenu?UE_ARRAY_COUNT(Names):bField?UE_ARRAY_COUNT(Field):1);++Entry)
         {
-            const FString SourcePath=bMenu ? FPaths::Combine(File,FString(Names[Entry])+TEXT(".bin")) : File;
+            const TCHAR* Name=bMenu?Names[Entry]:bField?Field[Entry]:TEXT("T_Album");
+            const FString SourcePath=(bMenu||bField)?FPaths::Combine(File,FString(Name)+TEXT(".bin")):File;
             FInput Pixels(SourcePath);
             if(!Pixels.Raw)return 6;
             const int W=Pixels.Num(),H=Pixels.Num();
@@ -592,7 +761,7 @@ int32 UCampusBuildCommandlet::Main(const FString& Params)
             TArray<uint8> BGRA;
             BGRA.SetNumUninitialized(W*H*4);
             Pixels.Bytes(BGRA.GetData(),BGRA.Num());
-            UTexture2D* T=Make<UTexture2D>(TEXT("UI"),bMenu ? Names[Entry] : TEXT("T_Album"));
+            UTexture2D* T=Make<UTexture2D>(TEXT("UI"),Name);
             T->Source.Init(W,H,1,1,TSF_BGRA8,BGRA.GetData());
             T->SRGB=true; T->NeverStream=true;
             T->LODGroup=TEXTUREGROUP_UI;
@@ -615,6 +784,8 @@ int32 UCampusBuildCommandlet::Main(const FString& Params)
     // With -Only=Name+OtherName, regenerate changed geometry against the existing material library.
     FString Filter; TArray<FString> Only;
     if(FParse::Value(*Params,TEXT("Only="),Filter)) Filter.ParseIntoArray(Only,TEXT("+"),true);
+    const bool Wiring=FParse::Param(*Params,TEXT("RoomLights"));
+    const bool Landscape=FParse::Param(*Params,TEXT("Planting"));
     UWorld* World=UEditorLoadingAndSavingUtils::NewBlankMap(false);
     if(!World)return 3;
     const int32 NM=Input.Num();
@@ -623,7 +794,20 @@ int32 UCampusBuildCommandlet::Main(const FString& Params)
     {
         if(MapOnly||!Only.IsEmpty())
         {
+            const int64 Start=Input.Raw->Tell();
             const FString Id=Input.Text();
+            if(Landscape&&(Id==TEXT("Spray")||Id==TEXT("leaf")||Id==TEXT("Bark")||Id==TEXT("GrassTips")||Id==TEXT("grass")))
+            {
+                Input.Raw->Seek(Start);
+                Materials.Add(MakeMaterial(Input));
+                continue;
+            }
+            if(Wiring&&(Id==TEXT("Lamps")||Id.StartsWith(TEXT("print_lcd"))))
+            {
+                Input.Raw->Seek(Start);
+                Materials.Add(MakeMaterial(Input,true));
+                continue;
+            }
             if(!MapOnly)
             {
                 UMaterial* Material=LoadObject<UMaterial>(nullptr,*(TEXT("/Game/Campus/Materials/M_")+Id+TEXT(".M_")+Id));
@@ -640,7 +824,11 @@ int32 UCampusBuildCommandlet::Main(const FString& Params)
         else {Materials.Add(MakeMaterial(Input));}
     }
     const int32 Count=Input.Num();
-    for(int32 j=0;j<Count;++j)Place(World,ReadMesh(Input,Materials,MapOnly,Only));
+    for(int32 j=0;j<Count;++j)
+    {
+        FChunk Asset=ReadMesh(Input,Materials,MapOnly,Only);
+        Place(World,Asset);
+    }
     if(Input.Raw->Tell()!=Input.Raw->TotalSize()||Input.Raw->IsError())return 4;
     Lighting(World);
     FAssetCompilingManager::Get().FinishAllCompilation();

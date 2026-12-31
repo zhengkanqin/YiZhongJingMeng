@@ -24,6 +24,7 @@ struct FTeachingRoom
     }
 };
 struct FReadingRoom { double East,North,Floor,Depth; };
+struct FPublicDoor { double East,North,Opening,Cos,Sin; };
 #include "CampusLayout.inl"
 inline constexpr int Count=UE_ARRAY_COUNT(Rooms);
 inline constexpr int ReadingCount=UE_ARRAY_COUNT(Readings);

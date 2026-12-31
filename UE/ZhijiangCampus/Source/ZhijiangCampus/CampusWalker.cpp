@@ -42,7 +42,7 @@ void ACampusWalker::Navigate(float Forward, float Right, float Lift, bool Fast)
     const float SpeedScale=Gear&&Gear->Active()?Gear->SpeedFactor():1.f;
     const bool Sprint=Fast&&(!Gear||!Gear->Active()||Gear->CanSprint());
     Move->MaxWalkSpeed = (Sprint ? 603.f : 310.f)*SpeedScale;
-    Move->MaxWalkSpeedCrouched=310.f*SpeedScale;
+    Move->MaxWalkSpeedCrouched=(IsProne()?149.f:310.f)*SpeedScale;
     Move->MaxFlySpeed = Fast ? 2760.f : 890.f;
     const bool Veil=Gear&&Gear->IsPhasing();
     if(Veil)Move->MaxFlySpeed=Fast?546.f:321.f;
@@ -64,10 +64,45 @@ float ACampusWalker::BaseAdjustment() const
     return GetDefault<ACampusWalker>()->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()-
         GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
 }
-void ACampusWalker::SetLowStance(bool Pressed)
+bool ACampusWalker::IsProne() const
 {
-    if(Pressed&&GetCharacterMovement()->IsMovingOnGround())Crouch();
-    else UnCrouch();
+    return IsCrouched()&&GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()<50.f;
+}
+void ACampusWalker::ChangeStance(float HalfHeight)
+{
+    auto* Move=GetCharacterMovement();
+    if(!Move->IsMovingOnGround()||(Gear&&Gear->IsPhasing()))return;
+    auto* Capsule=GetCapsuleComponent();
+    const float Before=Capsule->GetUnscaledCapsuleHalfHeight();
+    const auto Camera=Lens->GetRelativeLocation();
+    // Growing an already crouched capsule in-place initially penetrates the floor.
+    // Check the entire new volume, move the small capsule up first, then expand.
+    if(IsCrouched()&&HalfHeight>Before)
+    {
+        const float Scale=Capsule->GetShapeScale();
+        const FVector To=GetActorLocation()+FVector(0,0,(HalfHeight-Before)*Scale);
+        const auto Shape=FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(),HalfHeight*Scale);
+        FCollisionQueryParams Q(SCENE_QUERY_STAT(StanceClearance),false,this);
+        if(GetWorld()->OverlapBlockingTestByChannel(To,FQuat::Identity,ECC_Pawn,Shape,Q))return;
+        SetActorLocation(To,false,nullptr,ETeleportType::TeleportPhysics);
+        Capsule->SetCapsuleHalfHeight(HalfHeight);
+    }
+    Move->SetCrouchedHalfHeight(HalfHeight);
+    Crouch();
+    Move->Crouch();
+    const float After=GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
+    if(IsCrouched())Move->SetCrouchedHalfHeight(After);
+    Lens->SetRelativeLocation(Camera+FVector(0,0,Before-After));
+}
+void ACampusWalker::ToggleCrouch()
+{
+    if(IsCrouched()&&!IsProne())UnCrouch();
+    else ChangeStance(68.f);
+}
+void ACampusWalker::SetProne(bool Pressed)
+{
+    if(Pressed)ChangeStance(36.f);
+    else if(IsProne())UnCrouch();
 }
 void ACampusWalker::OnStartCrouch(float HalfHeightAdjust,float ScaledHalfHeightAdjust)
 {
@@ -78,6 +113,7 @@ void ACampusWalker::OnStartCrouch(float HalfHeightAdjust,float ScaledHalfHeightA
 void ACampusWalker::OnEndCrouch(float HalfHeightAdjust,float ScaledHalfHeightAdjust)
 {
     Super::OnEndCrouch(HalfHeightAdjust,ScaledHalfHeightAdjust);
+    GetCharacterMovement()->SetCrouchedHalfHeight(68.f);
     if(Lens&&Gear&&Gear->Active())
         Lens->SetRelativeLocation(Lens->GetRelativeLocation()-FVector(0,0,HalfHeightAdjust));
 }
@@ -118,6 +154,8 @@ void ACampusWalker::Place(const FVector& At, const FRotator& Look)
     UnCrouch();
     if(IsCrouched())GetCharacterMovement()->UnCrouch();
     SetActorLocationAndRotation(At,FRotator(0,Look.Yaw,0),false,nullptr,ETeleportType::TeleportPhysics);
+    if(IsCrouched())GetCharacterMovement()->UnCrouch();
+    Lens->SetRelativeLocation(FVector(0,0,70));
     if(Controller) Controller->SetControlRotation(Look);
 }
 void ACampusWalker::FellOutOfWorld(const UDamageType& DmgType)
@@ -128,5 +166,12 @@ void ACampusWalker::FellOutOfWorld(const UDamageType& DmgType)
 float ACampusWalker::TakeDamage(float Amount,const FDamageEvent& Event,AController* InstigatorController,AActor* Source)
 {
     if(Gear&&Gear->Absorb(Amount))return 0.f;
+    if(Gear)
+    {
+        const float Received=Super::TakeDamage(Amount,Event,InstigatorController,Source);
+        const float Lost=FMath::Clamp(Received,0.f,Gear->Health);
+        Gear->Health-=Lost;
+        return Lost;
+    }
     return Super::TakeDamage(Amount,Event,InstigatorController,Source);
 }

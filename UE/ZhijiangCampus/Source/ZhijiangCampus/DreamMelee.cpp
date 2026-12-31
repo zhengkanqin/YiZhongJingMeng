@@ -1,0 +1,192 @@
+#include "DreamGear.h"
+#include "Camera/CameraComponent.h"
+#include "Components/PrimitiveComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
+#include <cfloat>
+
+using namespace DreamGear;
+
+namespace
+{
+    struct FStrike
+    {
+        double Reach,Radius,Side,Vertical;
+        float HeavySeconds;
+    };
+    FStrike Strike(int Slot,bool Heavy)
+    {
+        // Signed angles describe the half-arc swept on either side of the
+        // optical axis. The leading edge of the blade travels diagonally.
+        switch(Slot)
+        {
+            case Broom: return Heavy?FStrike{177.,19.,33.,-6.,.786f}:FStrike{151.,16.,19.,1.,0};
+            case Racket:return Heavy?FStrike{146.,12.,6.,23.,.582f}:FStrike{125.,10.,13.,5.,0};
+            default:    return Heavy?FStrike{198.,8.,11.,23.,1.026f}:FStrike{168.,6.,17.,9.,0};
+        }
+    }
+    struct FGripPose
+    {
+        FVector Position;
+        FRotator Rotation;
+    };
+    FGripPose Mix(const FGripPose& A,const FGripPose& B,double Amount)
+    {
+        return {A.Position+(B.Position-A.Position)*Amount,A.Rotation+(B.Rotation-A.Rotation)*Amount};
+    }
+}
+
+void UDreamGear::Swing(bool Heavy)
+{
+    bHeavy=Heavy;
+    SwingLength=Heavy?Strike(Selected,true).HeavySeconds:Item(Selected).Interval;
+    MeleeSwing=SwingLength;
+    HitStop=QueuedPress=0;
+    Play(12+Selected-Broom,Heavy?1.07f:.75f);
+}
+
+void UDreamGear::TickMelee(float Dt,bool Cancel)
+{
+    if(Cancel||!Melee(Selected))
+    {
+        MeleeSwing=HitStop=QueuedPress=0;
+        return;
+    }
+    const float Contact=SwingLength*(1.f-ImpactPhase());
+    if(MeleeSwing>Contact&&MeleeSwing-Dt<=Contact)
+    {
+        Dt=FMath::Max(0.f,Dt-(MeleeSwing-Contact));
+        MeleeSwing=Contact;
+        MeleeHit();
+    }
+    // Only the grip pauses on contact. Neither the camera nor the world stalls.
+    const float Pause=FMath::Min(HitStop,Dt);
+    HitStop-=Pause;
+    MeleeSwing=FMath::Max(0.f,MeleeSwing-(Dt-Pause));
+}
+
+void UDreamGear::PoseMelee(FVector& Home,FRotator& Orient) const
+{
+    const bool Blade=Selected==Sword,Net=Selected==Racket;
+    const FGripPose Rest{FVector(39.6,14.1,-10.8),FRotator(Blade?-58.:Net?-60.:-64.,-12.,Blade?19.:Net?22.:21.)};
+    Home=Rest.Position;Orient=Rest.Rotation;
+    if(MeleeSwing<=0||SwingLength<=0)return;
+    FGripPose Load,StrikePose,Finish;
+    if(Selected==Broom)
+    {
+        // A two-height lateral sweep, with a long, low recovery on the heavy.
+        Load=bHeavy?FGripPose{{30.8,17.6,-12.3},{-78.,15.,23.}}:FGripPose{{35.2,17.,-8.3},{-69.,6.,21.}};
+        StrikePose=bHeavy?FGripPose{{49.,2.6,-6.9},{-84.,-6.,4.}}:FGripPose{{44.5,4.2,-6.8},{-84.,-9.,5.}};
+        Finish=bHeavy?FGripPose{{32.6,-12.7,-4.3},{-71.,-46.,-19.}}:FGripPose{{37.,-6.9,-8.1},{-82.,-28.,-16.}};
+    }
+    else if(Net)
+    {
+        // A short forehand flick versus a steep overhand smash.
+        Load=bHeavy?FGripPose{{31.7,13.7,5.3},{-34.,-6.,35.}}:FGripPose{{35.9,15.4,-3.8},{-53.,9.,24.}};
+        StrikePose=bHeavy?FGripPose{{46.4,3.7,-2.1},{-87.,-7.,2.}}:FGripPose{{44.7,4.3,-4.8},{-85.,-12.,7.}};
+        Finish=bHeavy?FGripPose{{36.9,-3.1,-12.8},{-115.,-15.,-16.}}:FGripPose{{36.7,-4.7,-9.3},{-99.,-24.,-13.}};
+    }
+    else
+    {
+        // Diagonal cut versus an overhead cleave. Lead the handle into the
+        // target, then let the blade carry the wrist across the body.
+        Load=bHeavy?FGripPose{{32.9,11.2,6.1},{-28.,-1.,22.}}:FGripPose{{33.,16.2,-3.5},{-51.,3.,23.}};
+        StrikePose=bHeavy?FGripPose{{50.,2.,-2.1},{-87.,-8.,6.}}:FGripPose{{46.2,3.7,-4.9},{-86.,-10.,7.}};
+        Finish=bHeavy?FGripPose{{35.2,-7.8,-12.1},{-115.,-19.,-12.}}:FGripPose{{36.9,-9.2,-10.8},{-101.,-30.,-18.}};
+    }
+    const double T=FMath::Clamp(1.-MeleeSwing/SwingLength,0.,1.);
+    const double HalfStroke=bHeavy?.167:.195,Begin=ImpactPhase()-HalfStroke,End=ImpactPhase()+HalfStroke;
+    FGripPose Pose;
+    if(T<Begin)
+        Pose=Mix(Rest,Load,FMath::SmoothStep(0.,Begin,T));
+    else if(T<End)
+    {
+        // A quadratic blend has nonzero velocity through the strike, landing on
+        // StrikePose precisely when the hit test fires, even at low frame rates.
+        const double U=FMath::SmoothStep(Begin,End,T);
+        Pose=Mix(Load,Finish,U);
+        const auto Middle=Mix(Load,Finish,.5);
+        const double Lead=4.*U*(1.-U);
+        Pose.Position+=(StrikePose.Position-Middle.Position)*Lead;
+        Pose.Rotation+=(StrikePose.Rotation-Middle.Rotation)*Lead;
+    }
+    else
+    {
+        const double U=FMath::SmoothStep(End,1.,T);
+        Pose=Mix(Finish,Rest,U);
+        const double Dip=4.*U*(1.-U)*(bHeavy?1.:.51);
+        Pose.Position+=FVector(-4.,.5,-5.1)*Dip;
+        Pose.Rotation+=FRotator(-7.4,1.,6.2)*Dip;
+    }
+    Home=Pose.Position;Orient=Pose.Rotation;
+}
+
+void UDreamGear::MeleeHit()
+{
+    if(!Melee(Selected)||!Carrier||!Eye)return;
+    const auto Profile=Strike(Selected,bHeavy);
+    const FVector At=Eye->GetComponentLocation();
+    const FQuat AimAxis=OpticalAxis();
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(DreamMelee),false,Carrier);
+    FHitResult WorldHit;
+    const int Steps=bHeavy?5:4;
+    double Best=DBL_MAX;
+    FVector TargetPoint=FVector::ZeroVector,TargetNormal=FVector::ZeroVector;
+    if(Target){++Shots;LastPoints=0;HitFlash=0;LastResult=.64f;}
+    // Trace centre first, then fan out to cover the whole moving head. These
+    // samples form one strike and can yield at most one hit and one score.
+    for(int I=0;I<=Steps*2;++I)
+    {
+        const double Offset=double((I+1)/2)*(I%2?1.:-1.)/Steps;
+        const FVector D=AimAxis.RotateVector(FRotator(Profile.Vertical*Offset,Profile.Side*Offset,0).Vector());
+        FHitResult Hit;
+        const bool Blocked=GetWorld()->SweepSingleByChannel(Hit,At,At+D*Profile.Reach,FQuat::Identity,
+            ECC_Visibility,FCollisionShape::MakeSphere(float(Profile.Radius)),Query);
+        if(Blocked&&!WorldHit.bBlockingHit)WorldHit=Hit;
+        if(!Target)continue;
+        const FTransform& Plate=Target->GetComponentTransform();
+        const FVector Local=Plate.InverseTransformPosition(At),Ray=Plate.InverseTransformVectorNoScale(D);
+        const double Depth=Ray.X>.001?(-.51-Local.X)/Ray.X:-1.;
+        if(Depth<=0||Depth>Profile.Reach||(Blocked&&Depth>Hit.Distance+Profile.Radius))continue;
+        const FVector P=Local+Ray*Depth;
+        const double Error=FMath::Sqrt(P.Y*P.Y+P.Z*P.Z);
+        if(Error>=Best||Error>18.4+Profile.Radius)continue;
+        const double K=FMath::Min(1.,18.4/FMath::Max(.01,Error));
+        const FVector Spot=Plate.TransformPosition(FVector(-.65,P.Y*K,P.Z*K));
+        if(GetWorld()->LineTraceTestByChannel(At,Spot,ECC_Visibility,Query))continue;
+        TargetPoint=Spot;TargetNormal=-Plate.GetUnitAxis(EAxis::X);Best=Error;
+    }
+    if(Best==DBL_MAX&&!WorldHit.bBlockingHit)return;
+    FVector Point=WorldHit.ImpactPoint,Normal=WorldHit.ImpactNormal;
+    if(Best!=DBL_MAX)
+    {
+        Point=TargetPoint;Normal=TargetNormal;
+        LastPoints=FMath::Clamp(10-FMath::FloorToInt(Best/1.84),1,10);
+        Score+=LastPoints;++Hits;HitFlash=.39f;
+    }
+    else
+    {
+        const FVector Direction=(Point-At).GetSafeNormal();
+        const float Force=Item(Selected).Kick*(bHeavy?2.1f:1.f);
+        if(auto* Body=WorldHit.GetComponent();Body&&Body->IsSimulatingPhysics(WorldHit.BoneName))
+            Body->AddImpulseAtLocation(Direction*(Force*1370.),Point,WorldHit.BoneName);
+        if(auto* Pawn=Cast<APawn>(WorldHit.GetActor()))
+            UGameplayStatics::ApplyPointDamage(Pawn,Force*14.f,Direction,WorldHit,Carrier->GetController(),Carrier,nullptr);
+    }
+    HitStop=bHeavy?.058f:.025f;
+    const float PunchScale=bHeavy?1.72f:1.f;
+    Pop(FDreamDebris::Vapour,Point+Normal*2.,Normal*16.+FVector(0,0,17),.29f,Empty,
+        (Selected==Broom?10.4f:5.2f)*PunchScale);
+    if(Selected==Sword)
+        for(int I=0;I<(bHeavy?10:4);++I)
+            Pop(FDreamDebris::Shard,Point+Normal,(Normal+FxStream.VRand())*FxStream.FRandRange(70,153)*PunchScale,
+                .186f,Reed,.54f*PunchScale);
+    if(Selected==Sword)Play(11,bHeavy?.76f:.48f);
+    if(Selected!=Sword||bHeavy)Play(15,bHeavy?.97f:.62f);
+    Impulse.X+=Item(Selected).Kick*12.f*PunchScale;
+    Impulse.Y+=Item(Selected).Kick*(bHeavy?-7.2f:-4.4f);
+    SideKick+=Stream.FRandRange(-.63f,.63f)*PunchScale;
+}

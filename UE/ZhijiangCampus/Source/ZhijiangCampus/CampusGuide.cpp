@@ -1,7 +1,12 @@
 #include "CampusGuide.h"
+#include "CampusDoors.h"
+#include "CampusPaths.h"
 #include "DreamGear.h"
 #include "DreamStorm.h"
 #include "DreamExam.h"
+#include "ExamDesk.h"
+#include "ProceduralMeshComponent.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "CampusHud.h"
 #include "CampusWalker.h"
 #include "CampusPlaces.h"
@@ -38,7 +43,8 @@ ACampusGuide::ACampusGuide()
 }
 void ACampusGuide::EndPlay(const EEndPlayReason::Type Reason)
 {
-    if(ExamSheet){ExamSheet->DestroyComponent();ExamSheet=nullptr;}
+    if(Doors)Doors->Clear();
+    ClearDesk();
     if(IsValid(Walker)&&Storm){Storm->Exit();Storm=nullptr;}
     if(IsValid(Walker)&&Walker->Gear)Walker->Gear->Suspend(true);
     ClearPhotoHandles();
@@ -70,7 +76,7 @@ void ACampusGuide::LoadBook()
     {
         StampMask=uint64(FCString::Atoi64(*Data[1]))&((1ull<<CampusPlaces::Count)-1);
         LastStop=FMath::Clamp(FCString::Atoi(*Data[2]),0,CampusPlaces::Count-1);
-        TimeOfDay=FMath::Clamp(FCString::Atoi(*Data[3]),0,2);
+        TimeOfDay=FMath::Clamp(FCString::Atoi(*Data[3]),0,3);
         Quality=FMath::Clamp(FCString::Atoi(*Data[4]),0,2);
         bSound=FCString::Atoi(*Data[5])!=0;
         LookSpeed=FMath::Clamp(FCString::Atof(*Data[6]),.045f,.205f);
@@ -78,6 +84,14 @@ void ACampusGuide::LoadBook()
         if(Data.Num()>=8)RateChoice=FMath::Clamp(FCString::Atoi(*Data[7]),0,int(UE_ARRAY_COUNT(DreamMenu::MaxFps))-1);
         if(Data.Num()>=9)bShowFps=FCString::Atoi(*Data[8])!=0;
         if(Data.Num()>=10)bLights=FCString::Atoi(*Data[9])!=0;
+        if(Data.Num()>=13&&Walker&&Walker->Gear)
+        {
+            for(int I=0;I<3;I++)
+            {
+                int Slot;
+                if(LexTryParseString(Slot,*Data[10+I]))Walker->Gear->AssignQuick(I,Slot);
+            }
+        }
     }
 }
 void ACampusGuide::SaveBook()
@@ -85,14 +99,15 @@ void ACampusGuide::SaveBook()
     if(!Walker) return;
     const FString Dir=Folder();
     IFileManager::Get().MakeDirectory(*Dir,true);
-    const FString Record=FString::Printf(TEXT("ZJ-1\n%llu\n%d\n%d\n%d\n%d\n%.4f\n%d\n%d\n%d\n"),static_cast<unsigned long long>(StampMask),LastStop,TimeOfDay,Quality,int32(bSound),LookSpeed,RateChoice,int32(bShowFps),int32(bLights));
+    FString Record=FString::Printf(TEXT("ZJ-1\n%llu\n%d\n%d\n%d\n%d\n%.4f\n%d\n%d\n%d\n"),static_cast<unsigned long long>(StampMask),LastStop,TimeOfDay,Quality,int32(bSound),LookSpeed,RateChoice,int32(bShowFps),int32(bLights));
+    if(Walker->Gear)for(int Slot:Walker->Gear->Quick)Record+=FString::Printf(TEXT("%d\n"),Slot);
     if(!FFileHelper::SaveStringToFile(Record,*(Dir/TEXT("Album.txt")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
         Message(TEXT("无法保存相册进度，请检查目录权限"));
 }
 int ACampusGuide::StampCount() const { return FPlatformMath::CountBits64(StampMask); }
 FString ACampusGuide::TimeLabel() const
 {
-    return TimeOfDay==0 ? TEXT("斜阳") : TimeOfDay==1 ? TEXT("薄暮") : TEXT("晴昼");
+    return TimeOfDay==0 ? TEXT("斜阳") : TimeOfDay==1 ? TEXT("薄暮") : TimeOfDay==3 ? TEXT("深夜") : TEXT("晴昼");
 }
 void ACampusGuide::Message(const FString& Text,float Seconds)
 {
@@ -102,54 +117,55 @@ void ACampusGuide::TimeLight(int Index)
 {
     TimeOfDay=Index;
     // Light direction is where rays travel, expressed in the imported scene's axes.
-    const bool Dusk=Index==1, Day=Index==2;
-    for(auto& M:Glass) if(M)M->SetScalarParameterValue(TEXT("Evening"),Dusk?.139f:0.f);
+    LastLitAt=FVector(0,0,100000.);
+    const bool Dusk=Index==1, Day=Index==2, Night=Index==3;
+    for(auto& M:Glass) if(M)M->SetScalarParameterValue(TEXT("Evening"),Night?.025f:Dusk?.139f:0.f);
     for(auto& M:MessageBoards)if(M)
     {
-        M->SetScalarParameterValue(TEXT("Glow"),bBoard?(Dusk?.43f:1.67f):0.f);
+        M->SetScalarParameterValue(TEXT("Glow"),bBoard?(Night?.18f:Dusk?.43f:1.67f):0.f);
         M->SetScalarParameterValue(TEXT("Power"),bBoard?.15f:.001f);
     }
-    for(auto& M:Arch) if(M)M->SetScalarParameterValue(TEXT("Evening"),Dusk?.41f:.047f);
-    for(auto& M:Street) if(M)M->SetScalarParameterValue(TEXT("Evening"),Dusk?4.2f:.035f);
+    for(auto& M:Arch) if(M)M->SetScalarParameterValue(TEXT("Evening"),Night?1.6f:Dusk?.41f:.047f);
+    for(auto& M:Street) if(M)M->SetScalarParameterValue(TEXT("Evening"),Night?8.4f:Dusk?4.2f:.035f);
     for(TActorIterator<APointLight> It(GetWorld());It;++It)
         if(It->ActorHasTag(TEXT("DuskLight")))
         {
             auto* Bulb=It->GetLightComponent();
-            Bulb->SetVisibility(Dusk);
+            Bulb->SetVisibility(Dusk||Night);
             const FVector L=It->GetActorLocation();
             if(L.X<0)
             {
-                Bulb->SetIntensity(L.Z>900?14.f:25.f);
+                Bulb->SetIntensity(Night?(L.Z>900?48.f:72.f):(L.Z>900?14.f:25.f));
                 It->SetActorLocation(FVector(L.Z>900 ? -358. : -136.,L.Y,L.Z>900 ? 1115. : 578.));
             }
-            if(L.X>17000) Bulb->SetIntensity(58.f);
-            if(L.X>2300 && L.X<3000)Bulb->SetIntensity(13.f);
+            if(L.X>17000) Bulb->SetIntensity(Night?115.f:58.f);
+            if(L.X>2300 && L.X<3000)Bulb->SetIntensity(Night?31.f:13.f);
         }
     for(TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
     {
-        It->SetActorRotation(Dusk ? FRotator(-5.8,-136,0) : Day ? FRotator(-54,-46,0) : FRotator(-27.3,54,0));
+        It->SetActorRotation(Night ? FRotator(-27,-110,0) : Dusk ? FRotator(-5.8,-136,0) : Day ? FRotator(-54,-46,0) : FRotator(-27.3,54,0));
         ULightComponent* Sun=It->GetLightComponent();
-        Sun->SetIntensity(Dusk ? 4.8f : Day ? 17.f : 12.f);
-        Sun->SetLightColor(Dusk ? FLinearColor(1,.51f,.255f) : Day ? FLinearColor(1,.969f,.898f) : FLinearColor(1,.818f,.59f));
+        Sun->SetIntensity(Night ? .18f : Dusk ? 4.8f : Day ? 17.f : 12.f);
+        Sun->SetLightColor(Night ? FLinearColor(.19f,.36f,.74f) : Dusk ? FLinearColor(1,.51f,.255f) : Day ? FLinearColor(1,.969f,.898f) : FLinearColor(1,.818f,.59f));
     }
     for(TActorIterator<ASkyLight> It(GetWorld()); It; ++It)
     {
         auto* Sky=It->GetLightComponent();
-        Sky->SetIntensity(Dusk ? 2.08f : Day ? 1.28f : 1.46f);
-        Sky->SetLightColor(Dusk ? FLinearColor(.55f,.66f,1.f) : FLinearColor::White);
+        Sky->SetIntensity(Night ? .15f : Dusk ? 2.08f : Day ? 1.28f : 1.46f);
+        Sky->SetLightColor(Night ? FLinearColor(.06f,.095f,.22f) : Dusk ? FLinearColor(.55f,.66f,1.f) : FLinearColor::White);
     }
     for(TActorIterator<AExponentialHeightFog> It(GetWorld());It;++It)
     {
         auto* Fog=It->GetComponent();
-        Fog->SetFogInscatteringColor(Dusk ? FLinearColor(.092f,.107f,.19f) : FLinearColor(.47f,.625f,.79f));
-        Fog->SetFogDensity(Dusk ? .012f : Day ? .009f : .011f);
+        Fog->SetFogInscatteringColor(Night ? FLinearColor(.015f,.025f,.07f) : Dusk ? FLinearColor(.092f,.107f,.19f) : FLinearColor(.47f,.625f,.79f));
+        Fog->SetFogDensity(Night ? .019f : Dusk ? .012f : Day ? .009f : .011f);
     }
     for(TActorIterator<APostProcessVolume> It(GetWorld());It;++It)
     {
         auto& Post=It->Settings;
-        Post.AutoExposureBias=Dusk ? .12f : Day ? .22f : .36f;
-        Post.AutoExposureMinBrightness=Dusk ? -2.1f : -1.25f;
-        Post.AutoExposureMaxBrightness=Day ? 4.1f : 3.35f;
+        Post.AutoExposureBias=Night ? -.86f : Dusk ? .12f : Day ? .22f : .36f;
+        Post.AutoExposureMinBrightness=Night ? -1.75f : Dusk ? -2.1f : -1.25f;
+        Post.AutoExposureMaxBrightness=Night ? 1.0f : Day ? 4.1f : 3.35f;
     }
 }
 int ACampusGuide::RoomNumber() const
@@ -170,76 +186,145 @@ void ACampusGuide::UseNearby()
     if(Room!=INDEX_NONE)
     {
         Running[Room]=!Running[Room];
-        Message(Running[Room]?TEXT("教室吊扇已开启"):TEXT("教室吊扇正在停转"));
+        MenuTone(0);
     }
     else if(AtBoard())
     {
         bBoard=!bBoard;
         for(auto& M:MessageBoards)if(M)
         {
-            M->SetScalarParameterValue(TEXT("Glow"),bBoard?(TimeOfDay==1?.43f:1.67f):0.f);
+            M->SetScalarParameterValue(TEXT("Glow"),bBoard?(TimeOfDay==3?.18f:TimeOfDay==1?.43f:1.67f):0.f);
             M->SetScalarParameterValue(TEXT("Power"),bBoard?.15f:.001f);
         }
-        Message(bBoard?TEXT("文华楼  ·  欢迎回到校园"):TEXT("文华楼  ·  电子屏已关闭"));
+        MenuTone(0);
     }
 }
 bool ACampusGuide::AtDesk() const
 {
-    if(!Walker || bFree || (Walker->Gear && Walker->Gear->IsPhasing()))return false;
+    FVector Seat;
+    return NearestDesk(Seat);
+}
+
+bool ACampusGuide::NearestDesk(FVector& EyePosition) const
+{
+    if(!Walker||bFree||(Walker->Gear&&Walker->Gear->IsPhasing()))return false;
     const FVector P=Walker->GetActorLocation();
     const int Room=CampusRooms::Find(P);
     if(Room==INDEX_NONE||Walker->GetCharacterMovement()->IsFalling())return false;
     const auto& R=CampusRooms::Rooms[Room];
     const FVector D=P-R.Origin();
-    if(D.Z<50. || D.Z>124.)return false;
-    // Mirror the desk tops in classroom.py and CampusRevision.py in the room's local space.
+    const double StandingZ=D.Z+Walker->BaseAdjustment();
+    if(StandingZ<50.||StandingZ>124.)return false;
     const double Across=R.Heading==90?-D.X:D.Y;
     const double Forward=(R.Heading==90?D.Y:D.X)+R.Depth*50.;
-    auto Reachable=[&](double X,double Y,double HalfWidth,double HalfDepth)
+    double Best=DBL_MAX;
+    auto Bench=[&](double X,double Y,double HalfWidth,double HalfDepth)
     {
-        double DX=FMath::Max(0.,FMath::Abs(Across-X)-HalfWidth);
-        double DY=FMath::Max(0.,FMath::Abs(Forward-Y)-HalfDepth);
-        return DX*DX+DY*DY<=95.*95.;
+        const double DX=FMath::Max(0.,FMath::Abs(Across-X)-HalfWidth);
+        const double DY=FMath::Max(0.,FMath::Abs(Forward-Y)-HalfDepth);
+        if(DX*DX+DY*DY>95.*95.)return;
+        const double Offset=R.Lab?79.6:51.4;
+        for(int Side:{-1,1})
+        {
+            const double SeatX=X+Side*HalfWidth*.5;
+            const FVector Seat=R.Local(SeatX*.01,(Y-Offset)*.01-R.Depth*.5,R.Lab?1.31:1.245);
+            const FVector Toward=R.Local(SeatX*.01,Y*.01-R.Depth*.5,.79)-Walker->Lens->GetComponentLocation();
+            const double Score=FVector::DistSquared2D(P,Seat)-5900.*Toward.GetSafeNormal().Dot(GetControlRotation().Vector());
+            if(Score<Best){Best=Score;EyePosition=Seat;}
+        }
     };
     if(R.Lab)
     {
         for(double Y:{271.8,469.1,666.4,863.7})
-            for(double X:{-387.1,0.,387.1})if(Reachable(X,Y,132.,43.2))return true;
-        return false;
+            for(double X:{-387.1,0.,387.1})Bench(X,Y,132.,43.2);
     }
-    for(int J=0;J<5;J++)
+    else for(int J=0;J<5;J++)
         for(double X:{-338.,-135.,135.,338.})
-            if(Reachable(X*R.Width/9.92,(303.+138.9*J)*R.Depth/12.16,64.55*R.Width/9.92,23.))return true;
-    return false;
+            Bench(X*R.Width/9.92,(303.+138.9*J)*R.Depth/12.16,64.55*R.Width/9.92,23.);
+    return Best!=DBL_MAX;
 }
 
 void ACampusGuide::BeginExam()
 {
-    if(Page!=ECampusPage::Walk || !AtDesk())return;
+    if(Page!=ECampusPage::Walk||!NearestDesk(SeatTarget))return;
     ExamRandom.Initialize(1208+FMath::RoundToInt(GetWorld()->GetTimeSeconds()*100.f));
-    StartPaper();
+    ExamQuestions.Reset();
+    for(int& V:ExamSelected)V=INDEX_NONE;
     ExamLook=GetControlRotation();
     ExamSavedFov=Zoom;
     ExamSavedCameraOffset=Walker->Lens->GetRelativeLocation();
     Walker->Halt();
     // Keep the capsule on the floor. The examination owns input while the player sits.
     SetPage(ECampusPage::Exam);
-    Walker->Lens->SetRelativeLocation(FVector(0,0,37+Walker->BaseAdjustment()));
-    Walker->Lens->SetFieldOfView(67.f);
-    Walker->Lens->SetFirstPersonFieldOfView(73.f);
-    SetControlRotation(FRotator(-23,ExamLook.Yaw,0));
+    SavedFirstFov=Walker->Lens->FirstPersonFieldOfView;
     ExamSheet=DreamGear::Prop(Walker,Walker->Lens,TEXT("Sheet"),true);
-    if(ExamSheet)
+    ExamPen=DreamGear::Prop(Walker,ExamSheet,TEXT("Pen"),true);
+    ExamHand=DreamGear::Prop(Walker,ExamSheet,TEXT("ExamGlove"),true);
+    const int Slot=ExamSheet?ExamSheet->GetMaterialIndex(TEXT("M_ExamPage")):INDEX_NONE;
+    UMaterialInstanceDynamic* PageInk=Slot!=INDEX_NONE?ExamSheet->CreateDynamicMaterialInstance(Slot):nullptr;
+    ExamPageInk=PageInk;
+    if(!PageInk||!ExamHand||!ExamPen)
     {
-        ExamSheet->SetRelativeLocation(FVector(47,0,-20.5));
-        ExamSheet->SetRelativeRotation(FRotator(-3,0,0));
-        ExamSheet->SetWorldScale3D(FVector(1.12));
+        UE_LOG(LogTemp,Error,TEXT("Study desk failed to load"));
+        EndExam();
+        return;
     }
-    MenuTone(1);
+    ExamPrint=NewObject<UTextureRenderTarget2D>(this);
+    ExamPrint->ClearColor=FLinearColor(.87f,.83f,.72f,1.f);
+    ExamPrint->TargetGamma=2.2f;
+    ExamPrint->InitCustomFormat(2252,1512,PF_B8G8R8A8,false);
+    ExamPrint->UpdateResourceImmediate(true);
+    PageInk->SetTextureParameterValue(TEXT("PrintedPage"),ExamPrint);
+    CoverPrint=NewObject<UTextureRenderTarget2D>(this);
+    CoverPrint->ClearColor=FLinearColor(.32f,.42f,.34f,1.f);
+    CoverPrint->TargetGamma=2.2f;
+    CoverPrint->InitCustomFormat(1689,1134,PF_B8G8R8A8,false);
+    CoverPrint->UpdateResourceImmediate(true);
+    ExamCover=NewObject<UProceduralMeshComponent>(Walker);
+    ExamCover->SetupAttachment(ExamSheet);
+    ExamCover->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
+    ExamCover->SetOnlyOwnerSee(true);
+    ExamCover->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    ExamCover->SetGenerateOverlapEvents(false);
+    ExamCover->SetCanEverAffectNavigation(false);
+    ExamCover->SetCastShadow(false);
+    ExamCover->SetBoundsScale(2.45f);
+    auto* CoverInk=UMaterialInstanceDynamic::Create(PageInk->Parent,ExamCover);
+    CoverInk->SetTextureParameterValue(TEXT("PrintedPage"),CoverPrint);
+    ExamCover->SetMaterial(0,CoverInk);
+    ExamCover->SetMaterial(1,LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Campus/Props/M_Paper.M_Paper")));
+    FoldCover(0.f);
+    ExamCover->RegisterComponent();
+    ShadeExam();
+    bHoverCover=bCoverPrinted=false;
+    Study=EStudyPhase::Sitting;
+    OpeningTime=0.f;
+    ExamNib=ExamDesk::OnPage(1070,552,2.06);
+    HoverOption=INDEX_NONE;
+    PageTurn=0;
+    SheetTurn=ExamEntry=0;
+    bPaperPrinted=false;
+    ExamFrame(0);
+    MenuTone(7);
+}
+void ACampusGuide::ClearDesk()
+{
+    if(IsValid(ExamCover))ExamCover->DestroyComponent();
+    ExamCover=nullptr;
+    for(auto* Part:{ExamPen.Get(),ExamHand.Get(),ExamSheet.Get()})
+        if(IsValid(Part))Part->DestroyComponent();
+    ExamPen=ExamHand=ExamSheet=nullptr;
+    ExamPrint=nullptr;
+    CoverPrint=nullptr;
+    ExamPageInk=nullptr;
+    Study=EStudyPhase::Away;
+    bPaperPrinted=false;
+    HoverOption=INDEX_NONE;
 }
 
 void ACampusGuide::StartPaper()
 {
+    bPaperPrinted=false;
     ExamQuestions=DreamExam::Draw(ExamRandom,&ExamQuestions);
     ExamIndex=ExamScore=ExamCorrect=ExamFocus=InitialScore=0;
     bExamDone=false;
@@ -262,11 +347,12 @@ int ACampusGuide::ExamNeighbour(int Step) const
 void ACampusGuide::EndExam()
 {
     if(Page!=ECampusPage::Exam)return;
-    if(ExamSheet){ExamSheet->DestroyComponent();ExamSheet=nullptr;}
+    ClearDesk();
     if(Walker)
     {
         Walker->Lens->SetRelativeLocation(ExamSavedCameraOffset);
         Walker->Lens->SetFieldOfView(ExamSavedFov);
+        Walker->Lens->SetFirstPersonFieldOfView(SavedFirstFov);
         SetControlRotation(ExamLook);
     }
     bExamDone=false;
@@ -277,21 +363,52 @@ void ACampusGuide::EndExam()
     InitialScore=0;
     SetPage(ECampusPage::Walk);
     HintTime=0;
-    Message(TEXT("试卷已收好"),1.3f);
     MenuTone(2);
 }
 void ACampusGuide::ChooseAnswer(int Option)
 {
-    if(bExamDone||!EditableQuestion(ExamIndex)||Option<0||Option>3)return;
+    if(Study!=EStudyPhase::Writing||bExamDone||!EditableQuestion(ExamIndex)||Option<0||Option>3)return;
     ExamSelected[ExamIndex]=Option;
     ExamFocus=Option;
     ExamWarning=0;
-    ExamFlash=.25f;
-    MenuTone(0);
+    ExamFlash=.435f;
+    MenuTone(3);
+}
+void ACampusGuide::ExamFrame(float Dt)
+{
+    using namespace ExamDesk;
+    if(!Walker||!ExamSheet||!ExamHand||!ExamPen)return;
+    SheetTurn=FMath::Max(0.f,SheetTurn-Dt);
+    PositionSeated(Dt);
+    if(Study!=EStudyPhase::Writing)return;
+    const float Turn=PageTurn*FMath::Sin(SheetTurn/.26f*PI);
+    const float Breath=FMath::Sin(float(GetWorld()->GetTimeSeconds())*1.64f);
+    // Fingers and lacquered barrel share the nib pivot. Rest in the margin so
+    // neither the option text nor the grading notes are hidden by the glove.
+    const bool Writing=Study==EStudyPhase::Writing&&ExamFlash>0&&!bExamDone&&ExamSelected[ExamIndex]!=INDEX_NONE;
+    const int Row=Writing?ExamSelected[ExamIndex]:HoverOption!=INDEX_NONE?HoverOption:ExamFocus;
+    const FVector2D Tip=ExamDesk::Mark(Row,InkProgress(ExamFlash));
+    const FVector Rest=OnPage(bExamDone?1104:1018,bExamDone?433:LineY(Row)+11.,.95+.114*Breath);
+    const float Dip=Writing?FMath::SmoothStep(.0f,.093f,ExamFlash)*FMath::SmoothStep(.0f,.133f,.435f-ExamFlash):0;
+    const FVector Goal=FMath::Lerp(Rest,OnPage(Tip.X,Tip.Y,.022),double(Dip))+FVector(0,.47,1.1)*FMath::Abs(Turn);
+    if(Dip>.97f)ExamNib=Goal;
+    else ExamNib=FMath::Lerp(ExamNib,Goal,1.-FMath::Exp(-Dt*(Writing?40.:15.)));
+    const FRotator Wrist(1.48*Breath-4.76*Dip,3.5-1.47*Row+3.3*Dip,-2.7*Dip);
+    ExamHand->SetRelativeLocationAndRotation(ExamNib,Wrist);
+    ExamPen->SetRelativeLocationAndRotation(ExamNib,Wrist);
+}
+void ACampusGuide::OpenPaper()
+{
+    if(Study!=EStudyPhase::Closed)return;
+    StartPaper();
+    Study=EStudyPhase::Opening;
+    OpeningTime=0.f;
+    bPaperPrinted=false;
+    MenuTone(4);
 }
 bool ACampusGuide::SubmitExam()
 {
-    if(bExamDone||ExamQuestions.Num()!=DreamExam::Count)return false;
+    if(Study!=EStudyPhase::Writing||bExamDone||ExamQuestions.Num()!=DreamExam::Count)return false;
     for(int I=0;I<ExamQuestions.Num();I++)
     {
         if(ExamSelected[I]!=INDEX_NONE)continue;
@@ -320,6 +437,11 @@ void ACampusGuide::ExamAction(int Action)
     using namespace DreamExam;
     if(Page!=ECampusPage::Exam)return;
     if(Action==Close){EndExam();return;}
+    if(Study!=EStudyPhase::Writing)
+    {
+        if(Action==Open)OpenPaper();
+        return;
+    }
     if(Action>=OptionBase&&Action<OptionBase+4){ChooseAnswer(Action-OptionBase);return;}
     if(bExamDone&&Action==Fresh)
     {
@@ -368,14 +490,26 @@ void ACampusGuide::ExamAction(int Action)
     if(Index==ExamIndex||!EditableQuestion(Index))return;
     ExamWarning=ExamFlash=0;
     ExamIndex=Index;
+    SheetTurn=.26f;
+    PageTurn=Action==Back?-1:1;
     ExamFocus=FMath::Max(0,ExamSelected[ExamIndex]);
-    MenuTone(0);
+    MenuTone(4);
 }
 void ACampusGuide::ExamInput()
 {
     using namespace DreamExam;
     auto Press=[this](FKey Key){return WasInputKeyJustPressed(Key);};
     if(Press(EKeys::Escape)||Press(EKeys::RightMouseButton)||Press(EKeys::Gamepad_FaceButton_Right)){EndExam();return;}
+    if(Study==EStudyPhase::Sitting||Study==EStudyPhase::Opening)return;
+    if(Study==EStudyPhase::Closed)
+    {
+        if(Press(EKeys::E)||Press(EKeys::Enter)||Press(EKeys::Gamepad_FaceButton_Bottom))OpenPaper();
+        else if(Press(EKeys::LeftMouseButton))
+        {
+            if(auto* Hud=Cast<ACampusHud>(GetHUD()))ExamAction(Hud->Hovered);
+        }
+        return;
+    }
     if(Press(EKeys::LeftMouseButton))
     {
         if(auto* Hud=Cast<ACampusHud>(GetHUD()))ExamAction(Hud->Hovered);
@@ -403,8 +537,13 @@ void ACampusGuide::RefreshClassLights()
 {
     using namespace CampusRooms;
     const FVector P=Walker->GetActorLocation();
-    if(!bLights || P.Equals(LastLitAt,55.)) return;
+    if(P.Equals(LastLitAt,55.)) return;
     LastLitAt=P;
+    for(auto& L:HallLights)if(IsValid(L))
+    {
+        const bool Lit=Doors?Doors->LitAt(L->GetActorLocation()):bLights;
+        if(L->GetLightComponent()->IsVisible()!=Lit)L->GetLightComponent()->SetVisibility(Lit);
+    }
     for(int I=0;I<DormLights.Num();++I)
     {
         auto* L=DormLights[I].Get();
@@ -418,7 +557,7 @@ void ACampusGuide::RefreshClassLights()
         int Bay=FMath::Clamp(FMath::FloorToInt((P.X/100.-B+22.2)/4.44),0,9);
         if(Side<0&&Bay==0)Bay=1;
         const FVector To((B+(Bay-4.5)*4.44)*100.,(A+Side*5.1)*100.,299.+350.*Level);
-        const bool Visible=FVector::DistSquared(P,To)<FMath::Square(2700.);
+        const bool Visible=FVector::DistSquared(P,To)<FMath::Square(2700.)&&(Doors?Doors->LitAt(To):bLights);
         if(Visible&&!Loc.Equals(To,.1))L->SetActorLocation(To);
         if(L->GetLightComponent()->IsVisible()!=Visible)L->GetLightComponent()->SetVisibility(Visible);
     }
@@ -439,19 +578,44 @@ void ACampusGuide::RefreshClassLights()
                 Dist[K]=D;Nearest[K]=I;break;
             }
     }
+    const int Inside=Find(P);
+    const FLinearColor Cool(.18f,.37f,.78f),Warm(1.f,.94f,.8f);
+    const FReadingRoom* Library=nullptr;
+    if(Inside==INDEX_NONE)
+        for(const auto& R:Readings)
+            if(P.Z>=R.Floor*100.&&P.Z<R.Floor*100.+367.&&FMath::Abs(P.Y-R.East*100.)<497.
+                &&FMath::Abs(P.X-R.North*100.)<R.Depth*50.-4){Library=&R;break;}
     for(int N=0;N<ClassLights.Num();++N)
     {
         APointLight* Light=ClassLights[N];
         if(!IsValid(Light))continue;
         int I=N<Capacity*2?Nearest[N/2]:INDEX_NONE;
         auto* Component=Light->GetLightComponent();
-        if(I<0){if(Component->IsVisible())Component->SetVisibility(false);continue;}
+        if(Library&&N<2)
+        {
+            FVector To(Library->North*100.+Library->Depth*(N?24.:-24.),Library->East*100.,Library->Floor*100.+285.);
+            const bool Lit=Doors?Doors->LitAt(To):bLights;
+            const bool Moon=TimeOfDay==3&&!Lit;
+            if(Moon)To+=FVector(0,-355,-58);
+            if(!Light->GetActorLocation().Equals(To,.08))Light->SetActorLocation(To);
+            Component->SetLightColor(Moon?Cool:Warm);
+            Component->SetIntensity(Moon?1.85f:TimeOfDay==3?182.f:81.f);
+            Component->SetVisibility(Lit||Moon);
+            continue;
+        }
+        // Ceiling fixtures on the floor below must not light an unlit classroom.
+        if(I<0||Library||(Inside>=0&&I!=Inside)){if(Component->IsVisible())Component->SetVisibility(false);continue;}
         const auto& R=Rooms[I];
-        const FVector To=R.Local(0.,R.Depth*(N%2?.244:-.244),R.Building==3?3.23:2.88);
+        const bool Lit=Doors?Doors->LitAt(R.Local(0.,0.,1.)):bLights;
+        // Reuse the same pair as cool, very faint reflected light at the windows
+        // when the room is dark. The ceiling tubes and screen remain off.
+        const bool Moon=!Lit&&TimeOfDay==3&&Inside==I;
+        const FVector To=R.Local(Moon?-.345*R.Width:0.,R.Depth*(N%2?.244:-.244),Moon?2.21:R.Building==3?3.23:2.88);
         if(!Light->GetActorLocation().Equals(To,.08))Light->SetActorLocation(To);
-        const float Level=R.Lab?91.f:R.Building==3?77.f:59.f;
+        const float Level=Moon?2.15f:(R.Lab?91.f:R.Building==3?77.f:59.f)*(TimeOfDay==3?2.4f:1.f);
         if(!FMath::IsNearlyEqual(Component->Intensity,Level))Component->SetIntensity(Level);
-        if(!Component->IsVisible())Component->SetVisibility(true);
+        Component->SetLightColor(Moon?Cool:Warm);
+        if(Component->IsVisible()!=(Lit||Moon))Component->SetVisibility(Lit||Moon);
     }
 }
 void ACampusGuide::FanTick(float Dt)
@@ -482,7 +646,7 @@ void ACampusGuide::SwitchLamps()
         M->SetScalarParameterValue(TEXT("Glow"),bLights ? .14f : .001f);
         M->SetScalarParameterValue(TEXT("Power"),bLights ? .045f : .001f);
     }
-    Message(bLights ? TEXT("室内灯光已开启") : TEXT("室内灯光已关闭"));
+    if(Doors)Doors->SetLights(bLights);
 }
 void ACampusGuide::StartVisit()
 {
@@ -524,6 +688,7 @@ void ACampusGuide::StartVisit()
         if(It->Tags.IsEmpty())continue;
         if(It->ActorHasTag(TEXT("ClassLight"))) if(auto* L=Cast<APointLight>(*It)) ClassLights.Add(L);
         if(It->ActorHasTag(TEXT("DormLight"))) if(auto* L=Cast<APointLight>(*It)) DormLights.Add(L);
+        if(It->ActorHasTag(TEXT("HallLight"))) if(auto* L=Cast<APointLight>(*It)) HallLights.Add(L);
         if(It->ActorHasTag(TEXT("FanRotor")))
         {
             const int I=CampusRooms::Find(It->GetActorLocation());
@@ -557,6 +722,14 @@ void ACampusGuide::StartVisit()
             }
         }
     }
+    Doors=NewObject<UCampusDoors>(this,TEXT("CampusDoors"));
+    if(Doors)
+    {
+        Doors->Initialize(Walker,bLights);
+        for(auto& M:Lamps)if(M)Doors->BindLight(M);
+        for(auto& M:Screens)if(M)Doors->BindLight(M);
+    }
+    CampusPaths::Install(GetWorld());
     TimeLight(TimeOfDay);
     if(!bLights){bLights=true; SwitchLamps();NoticeTime=0;}
     Walker->Gear->Bind(Walker,Walker->Lens);
@@ -569,6 +742,7 @@ void ACampusGuide::Visit(int Index)
 {
     using namespace CampusPlaces;
     if(!Walker || Index<0 || Index>=Count) return;
+    if(Page==ECampusPage::Exam)EndExam();
     if(Walker->Gear&&Walker->Gear->Active())Walker->Gear->Suspend(true);
     const auto& Place=Stops[Index];
     FVector Pos;
@@ -585,8 +759,7 @@ void ACampusGuide::Visit(int Index)
     LastStop=Index; Zoom=82;
     Walker->Lens->SetFieldOfView(Zoom);
     SetPage(ECampusPage::Walk);
-    TravelFade=.42f; HintTime=8.f;
-    Message(Place.Caption,3.7f);
+    TravelFade=.42f; HintTime=0.f;
     SaveBook();
 }
 void ACampusGuide::FlipView()
@@ -599,16 +772,14 @@ void ACampusGuide::FlipView()
         TakeOff=LastGround; TakeOffLook=GetControlRotation();
         Walker->SetFreeCamera(true);
         Walker->SetActorLocation(StartEye-FVector(0,0,70));
-        Message(TEXT("自由镜头    E 上升    Q 下降    V 回到起点"));
     }
     else
     {
         Walker->Place(TakeOff,TakeOffLook);
         Walker->SetFreeCamera(false);
         LastGround=TakeOff;
-        Message(TEXT("已回到步行位置"));
     }
-    HintTime=4; TravelFade=.24f;
+    HintTime=0; TravelFade=.24f;
 }
 
 
@@ -656,24 +827,38 @@ bool ACampusGuide::GearInput(float Dt)
     if(!Gear||!Gear->Active()||bFree)return false;
     auto Press=[this](FKey K){return WasInputKeyJustPressed(K);};
     if(Press(EKeys::Tab)){ToggleGearList(!Gear->bWheel);return true;}
-    const FKey Quick[]={EKeys::X,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero};
-    int Slot=INDEX_NONE;
-    for(int i=0;i<DreamGear::Count;i++)if(Press(Quick[i]))Slot=i;
+    const FKey Hotkeys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero};
+    int Slot=Press(EKeys::X)?Empty:INDEX_NONE,Assign=INDEX_NONE;
+    for(int I=0;I<UE_ARRAY_COUNT(Hotkeys);I++)if(Press(Hotkeys[I]))
+    {
+        if(I<3&&Gear->bWheel)Assign=I;
+        else Slot=I<3?Gear->Quick[I]:I+1;
+    }
     if(Gear->bWheel)
     {
         int& Cursor=Gear->WheelIndex;
         if(Press(EKeys::Escape)||Press(EKeys::RightMouseButton)){ToggleGearList(false);return true;}
         if(Press(EKeys::LeftMouseButton))
         {
-            if(auto* Hud=Cast<ACampusHud>(GetHUD());Hud&&Hud->Hovered>=700&&Hud->Hovered<700+DreamGear::Count)
-                Slot=Hud->Hovered-700;
+            if(auto* Hud=Cast<ACampusHud>(GetHUD()))
+            {
+                if(Hud->Hovered>=700&&Hud->Hovered<700+DreamGear::Count)Slot=Hud->Hovered-700;
+                if(Hud->Hovered>=750&&Hud->Hovered<753)Assign=Hud->Hovered-750;
+                if(Hud->Hovered==754){ToggleGearList(false);return true;}
+            }
+        }
+        if(Assign!=INDEX_NONE)
+        {
+            Gear->AssignQuick(Assign,Cursor);
+            SaveBook();MenuTone(1);
+            return true;
         }
         if(Press(EKeys::Enter)||Press(EKeys::SpaceBar))Slot=Cursor;
         int Step=0;
         if(Press(EKeys::Up)||Press(EKeys::W)||Press(EKeys::MouseScrollUp))Step=-1;
         if(Press(EKeys::Down)||Press(EKeys::S)||Press(EKeys::MouseScrollDown))Step=1;
-        if(Press(EKeys::Left)||Press(EKeys::A))Step=-5;
-        if(Press(EKeys::Right)||Press(EKeys::D))Step=5;
+        if(Press(EKeys::Left)||Press(EKeys::A))Step=-7;
+        if(Press(EKeys::Right)||Press(EKeys::D))Step=7;
         if(Step){bPointer=false;Cursor=DreamMenu::Wrap(Cursor+Step,DreamGear::Count);MenuTone(0);}
         if(Slot==INDEX_NONE)
         {
@@ -687,10 +872,12 @@ bool ACampusGuide::GearInput(float Dt)
         return true;
     }
     if(Slot>=0){Gear->Equip(Slot);HintTime=0;NoticeTime=0;}
+    else if(Press(EKeys::MouseScrollDown))Gear->Cycle(1);
+    else if(Press(EKeys::MouseScrollUp))Gear->Cycle(-1);
     if(Press(EKeys::N))
     {
         Gear->Practice();
-        Message(Gear->TargetUp()?TEXT("练习靶已展开    ·    N 收起"):TEXT("场地不足或练习靶已收起"),1.48f);
+        if(!Gear->TargetUp())Message(TEXT("这里没有足够的空间"),1.1f);
     }
     return false;
 }
@@ -707,21 +894,26 @@ void ACampusGuide::Explore(float Dt)
     if(Press(EKeys::V)){FlipView();return;}
     if(!bFree && Press(EKeys::E))
     {
+        if(!Gear->IsPhasing()&&Doors&&Doors->Use(Walker))
+        {
+            LastLitAt=FVector(0,0,100000.);
+            RefreshClassLights();
+            MenuTone(Doors->LastUseWasLight()?5:6);
+            return;
+        }
         if(AtDesk()){BeginExam();return;}
         UseNearby();
     }
     else if(!bFree&&Press(EKeys::Q)&&AtDesk()&&RoomNumber()!=INDEX_NONE)UseNearby();
-    if(Press(EKeys::T)){Activate(8);Message(TimeLabel());}
-    if(Press(EKeys::G)){Activate(7);Message(Quality==0?TEXT("画质  ·  流畅"):Quality==1?TEXT("画质  ·  均衡"):TEXT("画质  ·  精细"));}
+    if(Press(EKeys::T)){Activate(8);}
+    if(Press(EKeys::G)){Activate(7);}
     if(Press(EKeys::F))Adjust(13,1);
-    if(Press(EKeys::B)){Activate(9);Message(bSound?TEXT("环境声已开启"):TEXT("静音"));}
-    if(Press(EKeys::H)){bQuiet=!bQuiet;HintTime=6;}
+    if(Press(EKeys::B)){Activate(9);}
+    if(Press(EKeys::H)){bQuiet=!bQuiet;HintTime=0;}
     if(Press(EKeys::P))Snap();
-    if(Press(EKeys::MouseScrollUp)) Zoom=FMath::Max(34.f,Zoom-5);
-    if(Press(EKeys::MouseScrollDown))Zoom=FMath::Min(98.f,Zoom+5);
-    if(Press(EKeys::MiddleMouseButton))Zoom=82;
-    const bool Low=!bFree&&!Gear->IsPhasing()&&(Held(EKeys::LeftControl)||Held(EKeys::RightControl));
-    if(!bFree)Walker->SetLowStance(Low);
+    if(!bFree&&Press(EKeys::C))Walker->ToggleCrouch();
+    if(!bFree&&Press(EKeys::Z))Walker->SetProne(!Walker->IsProne());
+    const bool Low=!bFree&&!Gear->IsPhasing()&&Walker->IsCrouched();
     if(!bFree&&Press(EKeys::SpaceBar)&&!Low)Walker->Jump();
     if(WasInputKeyJustReleased(EKeys::SpaceBar))Walker->StopJumping();
     float DX=0,DY=0;
@@ -736,7 +928,7 @@ void ACampusGuide::Explore(float Dt)
     if(!bFree)
     {
         Gear->Update(Dt,this,false,bSound,Zoom);
-        Gear->MoveCamera(Dt,FVector2D(DX,DY),float(Held(EKeys::D))-float(Held(EKeys::A)),Held(EKeys::LeftShift)||Held(EKeys::RightShift),Low||Walker->IsCrouched());
+        Gear->MoveCamera(Dt,FVector2D(DX,DY),float(Held(EKeys::D))-float(Held(EKeys::A)),Held(EKeys::LeftShift)||Held(EKeys::RightShift),Low||Walker->IsProne());
     }
     if(bFree||Gear->Selected==0)
     {
@@ -763,6 +955,8 @@ void ACampusGuide::PlayerTick(float Dt)
     CollectFrameTime();
     for(float* Remaining:{&NoticeTime,&PhotoFlash,&HintTime,&TravelFade})*Remaining=FMath::Max(0.f,*Remaining-Dt);
     UpdatePhoto();
+    if(Doors&&(Page==ECampusPage::Walk||Page==ECampusPage::Film))Doors->Update(bIsTest?1.f/60.f:Dt);
+    if(Page==ECampusPage::Exam)ExamFrame(bIsTest?1.f/60.f:Dt);
     if(Page==ECampusPage::Film && !bIsTest)FrameFilm(Dt);
     else if(bIsTest)TourTick();
     else if(Page==ECampusPage::Storm)StormFrame(Dt);
@@ -777,7 +971,7 @@ void ACampusGuide::PlayerTick(float Dt)
             {
                 if(Walker->Gear->IsPhasing())Walker->Gear->ClearVeil();
                 Walker->Place(LastGround,GetControlRotation());
-                Message(TEXT("已到岸边或场景边缘    ·    V 自由镜头"),1.6f);
+                Message(TEXT("已到校园边界"),1.2f);
             }
             else if(Walker->GetCharacterMovement()->IsMovingOnGround()) LastGround=P+FVector(0,0,Walker->BaseAdjustment());
         }

@@ -31,6 +31,31 @@ UMaterial* PropMaterial(const FString& Key,FInput& Input)
     P->UpdateParameterGuid(true,true);
     auto* Camera=Node<UMaterialExpressionCameraVectorWS>(M,-1230,850);
     auto* N=Node<UMaterialExpressionVertexNormalWS>(M,-1230,990);
+    const int32 Maps=Input.Num();
+    UMaterialExpressionTextureSample* Grain=nullptr;
+    if(Maps>0)
+    {
+        Grain=Node<UMaterialExpressionTextureSample>(M,-995,-720);
+        Grain->Texture=Texture(Input,TEXT("FP_")+Key,false);
+        Grain->SamplerType=SAMPLERTYPE_Color;
+    }
+    if(Maps>1)
+    {
+        auto* Normal=Node<UMaterialExpressionTextureSample>(M,-485,1580);
+        Normal->Texture=Texture(Input,TEXT("FP_")+Key,true);
+        Normal->SamplerType=SAMPLERTYPE_Normal;
+        D->Normal.Connect(0,Normal);
+    }
+    if(Key==TEXT("ExamPage"))
+    {
+        auto* Page=Node<UMaterialExpressionTextureSampleParameter2D>(M,-940,-1440);
+        Page->Texture=LoadObject<UTexture2D>(nullptr,TEXT("/Engine/EngineResources/WhiteSquareTexture.WhiteSquareTexture"));
+        check(Page->Texture);
+        Page->SamplerType=SAMPLERTYPE_Color;
+        Page->ParameterName=TEXT("PrintedPage");
+        Page->UpdateParameterGuid(true,true);
+        Grain=Page;
+    }
     auto Channel=[&](int Id,bool Scalar)
     {
         const int32 Length=Input.Num();
@@ -53,6 +78,7 @@ UMaterial* PropMaterial(const FString& Key,FInput& Input)
         Link(TEXT("Coord"),UV);Link(TEXT("Paint"),Tint);Link(TEXT("ClockNow"),Clock);
         Link(TEXT("PowerVal"),Amount);Link(TEXT("Phase"),Age);Link(TEXT("DyeColor"),P);
         Link(TEXT("EyeDir"),Camera); Link(TEXT("VNDir"),N);
+        if(Grain)Link(TEXT("Grain"),Grain);
         return F;
     };
     if(auto* V=Channel(0,false))D->BaseColor.Connect(0,V);
@@ -78,7 +104,7 @@ UMaterial* PropMaterial(const FString& Key,FInput& Input)
 int32 MakeProps(const FString& File)
 {
     FInput Input(File);
-    if(!Input.Raw||Input.Num()!=0x5a4a0401)return 20;
+    if(!Input.Raw||Input.Num()!=0x5a4a0501)return 20;
     const int32 NumM=Input.Num();
     if(NumM<1||NumM>64)return 21;
     TArray<UMaterial*> Materials;
@@ -87,7 +113,14 @@ int32 MakeProps(const FString& File)
     {
         const FString Name=Input.Text();
         UMaterial* M=nullptr;
-        if(bReuse)M=LoadObject<UMaterial>(nullptr,*(TEXT("/Game/Campus/Props/M_")+Name+TEXT(".M_")+Name));
+        if(bReuse)
+        {
+            // Incremental footpaths use the same surface instances and tiling as SM_Ground.
+            const bool Ground=Name==TEXT("Campus_asphalt")||Name==TEXT("Campus_pave");
+            const FString Id=Ground?Name.RightChop(7):Name;
+            const TCHAR* Folder=Ground?TEXT("/Game/Campus/Materials/M_"):TEXT("/Game/Campus/Props/M_");
+            M=LoadObject<UMaterial>(nullptr,*(Folder+Id+TEXT(".M_")+Id));
+        }
         else M=PropMaterial(Name,Input);
         if(!M)return 22;
         Materials.Add(M);

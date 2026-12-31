@@ -67,7 +67,8 @@ def bake(models,selected):
         ('PistolGlove','PistolThumb','PistolIndex','SupportGlove'),
         ('RifleGlove','RifleThumb','RifleIndex'),('FrontGlove',),
         ('LoadPistol',),('LoadRifle',),('CastGlove',),('ReleaseGlove',),('CharmGlove',),
-        ('SleeveL',),('SleeveR',),('KiteMag',),('RookMag',),('DuskMag',),('ReedMag',),('Mist',),('Pulse',)]
+        ('SleeveL',),('SleeveR',),('KiteMag',),('RookMag',),('DuskMag',),('ReedMag',),('Mist',),('Pulse',),
+        ('MeleeGlove',),('ExamGlove','Pen')]
     for group in groups:
         if any(x in selected for x in group):
             small='Glove' in group[0] or group[0].startswith('Load')

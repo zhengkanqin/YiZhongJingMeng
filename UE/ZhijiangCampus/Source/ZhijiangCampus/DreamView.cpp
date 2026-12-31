@@ -130,7 +130,9 @@ void UDreamGear::MoveCamera(float Dt,FVector2D Look,float Right,bool Sprint,bool
     // crouching. Subtract the same base displacement here and in the stance callbacks.
     const auto* Capsule=Carrier->GetCapsuleComponent();
     const double BaseOffset=RestHeight-Capsule->GetUnscaledCapsuleHalfHeight();
-    Eye->SetRelativeLocation(FVector(0,.452*C*Bob*Factor,70.+BaseOffset+Breath+B*Bob*.544*Factor-Landing-Stance*42.));
+    const float TargetDrop=Crouched?(BaseOffset>34.?103.f:42.f):0.f;
+    EyeDrop=FMath::FInterpConstantTo(EyeDrop,FMath::Lerp(EyeDrop,TargetDrop,Damp(Dt,13.f)),Dt,465.f);
+    Eye->SetRelativeLocation(FVector(0,.452*C*Bob*Factor,70.+BaseOffset+Breath+B*Bob*.544*Factor-Landing-EyeDrop));
     Eye->ClearAdditiveOffset();
     KickOffset=FRotator((B*.084*Bob+Breath)*Factor+Pitch,C*.054*Bob*Factor+Yaw,
         (-.33*Sideways-.226*C*Bob-.016*Drift.X)*Factor+SideKick*.151);
@@ -237,7 +239,11 @@ void UDreamGear::PoseHands(float Phase,bool Long)
         Parts[Grip]->SetVisibility(!Released);
         if(Parts[ReleaseGrip])Parts[ReleaseGrip]->SetVisibility(Released);
         Parts[Piece]->SetVisibility(!Released);
-        Arm(true,FVector(-6.573,4.45,-4.895),FTransform::Identity,13.f);
+        Arm(true,FVector(-6.573,4.45,-4.895),FTransform::Identity,bHighToss?21.f:13.f);
+    }
+    else if(Melee(Selected))
+    {
+        Arm(true,FVector(-6.78,3.85,-5.98),FTransform::Identity,12.4f);
     }
     else
     {
@@ -296,26 +302,36 @@ void UDreamGear::Position(float Dt)
     const float Turn=Show*Blend(Look,.304f,.67f);
     const float Cast=Arc(CastTime/.55f);
     const float Release=.7f-Thrown;
-    const float Toss=Thrown>0?Ramp(Release,0,.142f,.212f,.655f):0;
-    const float Wind=Blend(Thrown>0?CastPower:Recovery,0,.745f)*(1.f-Blend(Release,0,.122f)*float(Thrown>0));
+    const float Toss=Thrown>0?Ramp(Release,0,.126f,.161f,.655f):0;
+    const float Wind=Blend(Thrown>0?CastPower:Recovery,0,.584f);
     const float Return=Thrown>0?Blend(Release,.282f,.657f):0;
     const float Lean=FMath::Max(Run*.845f,Wall)*(1.f-Aim)*(1.f-Tilt)*(1.f-Show);
     const float ActionKick=Punch*(1.f-.76f*Aim);
     FVector Home=Long?FVector(32.42,11.51,-12.14):Paper?FVector(35.72,13.49,-10.31):
                        Weapon?FVector(43.97,11.94,-10.06):FVector(35.67,12.87,-8.72);
     FRotator Orient(Weapon?(Long?4.61:4.12):Paper?3.1:5.25,Weapon?(Long?-8.11:-8.87):-17.22,Paper?6.:Long?-3.41:-4.4);
+    if(Melee(Selected))PoseMelee(Home,Orient);
     const FVector ToAim(Selected==Dusk?20.6:Long?24.7:40.44,0,-SightHeight());
     Home=FMath::Lerp(Home,ToAim,double(Aim));
     Orient*=1.f-Aim;
     const float Scale=(1.f-Aim)*(1.f-Tilt*.78f);
     Home+=FVector(-FMath::Abs(B)*.38*Bob,.72*C*Bob+.186*FMath::Sin(Clock*1.41f)-Drift.X*.219-.61*Sideways,
         .484*B*Bob+.152*FMath::Sin(Clock*2.229f)-Drift.Y*.151-.0021*FMath::Clamp(LastUp,-470.f,440.f))*Scale;
-    Home+=FVector(-2.4*Lean-ActionKick*1.876+5.61*Cast-4.56*Wind+6.31*Toss,
-        -5.2*Lean+SideKick*.44+2.61*Wind-6.347*Toss-5.12*Cast,
-        -4.72*Lean+.96*ActionKick+3.16*Wind+5.86*Toss+3.98*Cast+.49*Landing-34.*Return);
-    Orient+=FRotator(ActionKick*4.824-21.18*Lean+14.*Wind-24*Toss-12*Cast-23*Return,
-        -24.*Lean+SideKick*1.27+14.*Wind-16*Toss,-16*Lean+19*Wind+24*Toss-10*Cast);
+    Home+=FVector(-2.4*Lean-ActionKick*1.876+5.61*Cast,-5.2*Lean+SideKick*.44-5.12*Cast,
+        -4.72*Lean+.96*ActionKick+3.98*Cast+.49*Landing);
+    Orient+=FRotator(ActionKick*4.824-21.18*Lean-12*Cast,-24.*Lean+SideKick*1.27,-16*Lean-10*Cast);
     Orient.Roll+=(1.38*C*Bob+1.7*Sideways+Drift.X*.51)*Scale;
+    if(Throwable(Selected))
+    {
+        // Underarm roll and overarm lob have different wind-ups. Both hands
+        // and their shared wrist move rigidly to the projected release pose.
+        Home+=(bHighToss?FVector(-3.,3.4,8.5):FVector(-3.9,2.2,-2.4))*Wind;
+        Orient+=(bHighToss?FRotator(24.,18.,25.):FRotator(-19.,6.,-28.))*Wind;
+        Home=FMath::Lerp(Home,ThrowHand(),double(Toss));
+        Orient=FMath::Lerp(Orient,bHighToss?FRotator(-23.,-23.,19.):FRotator(16.,-27.,-17.),double(Toss));
+        Home+=FVector(-2.,-3.,-34.)*Return;
+        Orient+=FRotator(-23.,-11.,-8.)*Return;
+    }
     if(Tilt>0)
     {
         const float Extract=Ramp(P,.219f,.349f,.372f,.5f);
@@ -331,7 +347,12 @@ void UDreamGear::Position(float Dt)
         Home=FMath::Lerp(Home,Raised,double(Tilt));
         Orient=FMath::Lerp(Orient,Rolled,double(Tilt));
     }
-    if(Show>0)
+    if(Show>0&&Melee(Selected))
+    {
+        Home+=FVector(.4,-15.1,1.2)*Show;
+        Orient+=FRotator(2.,22.,-33.)*Show+FRotator(-9.,-24.,29.)*Turn;
+    }
+    else if(Show>0)
     {
         Home+=FVector(Long?8.:2.2,Weapon?-14.5:-10.,Weapon?6.94:2.68)*Show;
         Orient+=FRotator(Weapon?5.1:7.,Weapon?57.:23.,Weapon?31.:.5)*Show;

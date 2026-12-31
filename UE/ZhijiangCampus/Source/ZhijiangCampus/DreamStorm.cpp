@@ -334,6 +334,6 @@ void ACampusHud::StormOverlay()
     if(V->Letter>0)
     {
         const FLinearColor Pearl=Shade(208,221,224,V->Letter*.896f);
-        Glyph(TEXT("Enter   重温             Esc   返回首页"),C,H-24,17,Pearl,true,EInkFont::Kai,true);
+        Glyph(TEXT("雨声未歇"),C,H-54,24,Pearl,true,EInkFont::Kai,true);
     }
 }

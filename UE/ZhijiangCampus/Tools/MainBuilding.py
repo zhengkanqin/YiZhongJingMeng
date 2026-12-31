@@ -38,11 +38,7 @@ def through_door(x,y,z,w=1.91):
     for s in (-1,1):
         u=x+s*w*.5
         box('mahogany',u,y,z+1.319,.09,.319,2.638)
-        box('ashwood',u-s*.082,y+.431,z+1.159,.067,.927,2.311)
-        box('bronze',u-s*.131,y+.484,z+1.641,.044,.51,.774)
-        box('bronze',u-s*.158,y+.824,z+1.061,.061,.037,.26)
-        box('mahogany',u-s*.132,y+.441,z+.536,.039,.631,.821)
-        box('screened',u-s*.142,y+.484,z+1.641,.042,.474,.732)
+        # Leaves pivot in this frame at runtime, one instance for each side.
     box('mahogany',x,y,z+2.32,w,.261,.081)
     box('mahogany',x,y,z+2.688,w+.19,.326,.102)
     box('c_clear',x,y,z+2.489,w,.027,.325)

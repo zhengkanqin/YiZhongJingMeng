@@ -13,8 +13,12 @@ class UMaterialInstanceDynamic;
 class USoundWaveProcedural;
 class UAudioComponent;
 class UStaticMeshComponent;
+class UTextureRenderTarget2D;
+class UProceduralMeshComponent;
+class UCampusDoors;
 
 enum class ECampusPage : uint8 { Cover, Walk, Album, Guide, Film, Storm, Exam };
+enum class EStudyPhase : uint8 { Away, Sitting, Closed, Opening, Writing };
 
 UCLASS()
 class ZHIJIANGCAMPUS_API ACampusGuide : public APlayerController
@@ -38,6 +42,8 @@ private:
     TArray<TArray<int32>> RoomRotors;
     UPROPERTY(Transient) TArray<TObjectPtr<APointLight>> ClassLights;
     UPROPERTY(Transient) TArray<TObjectPtr<APointLight>> DormLights;
+    UPROPERTY(Transient) TArray<TObjectPtr<APointLight>> HallLights;
+    UPROPERTY(Transient) TObjectPtr<UCampusDoors> Doors;
     bool CheckInteriorDoors();
     bool CheckStairways();
     FVector LastLitAt=FVector(0,0,100000);
@@ -74,7 +80,7 @@ private:
     // Shell state and mode registry remain independent from the campus save and map.
     DreamMenu::EDialog Dialog=DreamMenu::EDialog::None;
     int HomeChoice=0, ConfirmChoice=0, SavedGuideChoice=0;
-    bool bAlbumFromSettings=false, bPointer=false, bHasMouse=false;
+    bool bAlbumFromSettings=false, bMapMode=false, bPointer=false, bHasMouse=false;
     float LastMouseX=0,LastMouseY=0,FocusAge=0,DialogAge=0;
     void OpenEntry(int Index);
     void OpenDialog(DreamMenu::EDialog Next);
@@ -131,6 +137,27 @@ private:
 
     UPROPERTY(Transient) TObjectPtr<class UDreamStorm> Storm;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ExamSheet;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ExamPen;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ExamHand;
+    UPROPERTY(Transient) TObjectPtr<UTextureRenderTarget2D> ExamPrint;
+    UPROPERTY(Transient) TObjectPtr<UTextureRenderTarget2D> CoverPrint;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> ExamPageInk;
+    UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> ExamCover;
+    EStudyPhase Study=EStudyPhase::Away;
+    float OpeningTime=0;
+    bool bCoverPrinted=false,bHoverCover=false;
+    void OpenPaper();
+    void FoldCover(float Fraction);
+    void PositionSeated(float Dt);
+    void ShadeExam();
+    FVector SeatTarget=FVector::ZeroVector;
+    bool NearestDesk(FVector& EyePosition) const;
+    FVector ExamNib=FVector::ZeroVector;
+    int HoverOption=INDEX_NONE,PageTurn=0;
+    float SheetTurn=0.f,ExamEntry=0.f;
+    float SavedFirstFov=75.f;
+    bool bPaperPrinted=false;
+    void ClearDesk();
     TArray<struct FExamQuestion> ExamQuestions;
     int ExamIndex=0, ExamScore=0, ExamCorrect=0;
     int InitialScore=0;
@@ -146,6 +173,7 @@ private:
     void BeginStorm();
     void EndStorm();
     void StormFrame(float Dt);
+    void ExamFrame(float Dt);
     void StartVisit();
     void SetPage(ECampusPage NewPage);
     void MenuInput();
@@ -178,6 +206,7 @@ private:
     void PaperTick(int Stage);
     bool PaperAudit(int Stage) const;
     TArray<FString> PreviousStems;
+    static constexpr int LastControlStage=741;
     void ControlStage(int Stage);
     void ControlTick(int Stage,int Frames);
     bool ControlAudit(int Stage) const;

@@ -1,6 +1,7 @@
 #include "CampusGuide.h"
 #include "CampusWalker.h"
 #include "CampusRooms.h"
+#include "ExamDesk.h"
 #include "DreamGear.h"
 
 #include "InputKeyEventArgs.h"
@@ -15,7 +16,13 @@ void ACampusGuide::PaperStage(int Stage)
         if(Page==ECampusPage::Exam)EndExam();
         Visit(Lab?20:2);
         if(!Lab)Walker->Place(CampusRooms::Rooms[0].Local(0.,-3.05,.936),FRotator(-14,0,0));
-        if(Ready)BeginExam();
+        if(Ready)
+        {
+            BeginExam();
+            ExamFrame(ExamDesk::SitDuration);
+            OpenPaper();
+            ExamFrame(ExamDesk::OpenDuration);
+        }
     };
     if(Stage==570||Stage==573||Stage==576||Stage==580)
     {
@@ -51,6 +58,12 @@ void ACampusGuide::PaperTick(int Stage)
     using namespace DreamExam;
     if(Page==ECampusPage::Walk)Explore(GetWorld()->GetDeltaSeconds());
     else if(Page==ECampusPage::Exam)ExamInput();
+    if((Stage==576||Stage==580)&&TourFrames==9&&Page==ECampusPage::Exam)
+    {
+        ExamFrame(ExamDesk::SitDuration);
+        ExamAction(Open);
+        ExamFrame(ExamDesk::OpenDuration);
+    }
     if(TourFrames!=4&&TourFrames!=6)return;
     const FKey Letters[]={EKeys::A,EKeys::B,EKeys::C,EKeys::D};
     const FKey Answer=ExamQuestions.Num()==Count?Letters[ExamQuestions[2].Correct]:EKeys::A;
@@ -69,12 +82,12 @@ bool ACampusGuide::PaperAudit(int Stage) const
 {
     using namespace DreamExam;
     const auto* G=Walker->Gear.Get();
-    const auto OnFoot=Page==ECampusPage::Walk&&!ExamSheet&&!bExamDone&&Walker->GetActorEnableCollision()&&G&&G->Active();
+    const auto OnFoot=Page==ECampusPage::Walk&&!ExamSheet&&!ExamHand&&!ExamPen&&!ExamPrint&&!bExamDone&&Walker->GetActorEnableCollision()&&G&&G->Active();
     if(Stage==572||Stage==575||Stage==579)return OnFoot;
     if(Stage==599)return OnFoot&&G->Selected==DreamGear::Reed&&G->Ammo[DreamGear::Reed]==9
         &&FMath::IsNearlyEqual(float(GetControlRotation().GetNormalized().Pitch),-14.f,.02f)&&
         FMath::IsNearlyEqual(Walker->Lens->FieldOfView,Zoom,.3f)&&Walker->GetCharacterMovement()->IsMovingOnGround();
-    if(Page!=ECampusPage::Exam||!ExamSheet||!G||G->Active()||!Walker->GetActorEnableCollision()
+    if(Page!=ECampusPage::Exam||!ExamSheet||!ExamHand||!ExamPen||!ExamPrint||!bPaperPrinted||!G||G->Active()||!Walker->GetActorEnableCollision()
         ||ExamQuestions.Num()!=Count||ExamQuestions.Last().Correct!=2)return false;
     switch(Stage)
     {

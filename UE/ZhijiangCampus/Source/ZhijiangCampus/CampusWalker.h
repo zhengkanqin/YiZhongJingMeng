@@ -20,7 +20,9 @@ public:
     virtual float TakeDamage(float Amount,const FDamageEvent& Event,AController* InstigatorController,AActor* Source) override;
     void Navigate(float Forward, float Right, float Lift, bool Fast);
     void SetFreeCamera(bool bFree);
-    void SetLowStance(bool Pressed);
+    void ToggleCrouch();
+    void SetProne(bool Pressed);
+    bool IsProne() const;
     float BaseAdjustment() const;
     virtual void OnStartCrouch(float HalfHeightAdjust,float ScaledHalfHeightAdjust) override;
     virtual void OnEndCrouch(float HalfHeightAdjust,float ScaledHalfHeightAdjust) override;
@@ -28,4 +30,6 @@ public:
     void Place(const FVector& At, const FRotator& Look);
     void Halt();
     virtual void FellOutOfWorld(const UDamageType& DmgType) override;
+private:
+    void ChangeStance(float HalfHeight);
 };

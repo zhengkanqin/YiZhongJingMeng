@@ -225,7 +225,7 @@ def shared_edits(ident,m,vv,no,faces,color):
         # south of the back gallery. Preserve the low hedges.
         move=(vv[:,0]>254.6)&(vv[:,0]<262.3)
         if m.startswith('t_leaf'):move&=vv[:,2]>1.41
-        vv[move,0]-=3.551
+        vv[move,0]-=4.18
     # The original screen, inscription and floor remain. The new layers replace the solid cores.
     if ident in ('Culture','Dome'):
         vv=vv.copy();vv[:,2]+=RISE
@@ -256,14 +256,22 @@ def plaque(x,y,z,txt):
     K.sign('t_ivory',txt,x+.22,y,z+2.977,w-.196,.216,pi*.5)
 
 def panel_bay(x,y,d,z,side,f,text):
-    # Reuse the source artist's open doors, fanlights and mullions. Number each pair once.
-    oldsign=T.sign;oldbox=T.box
+    # Keep the source jambs, transoms and mullions. CampusDoors now supplies the
+    # moving leaves and handles. Static leaves also carried permanent collision.
+    oldsign=T.sign;oldbox=T.box;olddoor=T.door
     def walls(m,*args):
         if m!='t_sign':oldbox(m,*args)
+    def frame(x,y,z,w=1.32,opened=False):
+        if not opened:return olddoor(x,y,z,w,False)
+        for s in (-1,1):
+            oldbox('t_jamb',x,y+s*(w*.5+.038),z+1.18,.25,.08,2.36)
+        oldbox('t_jamb',x,y,z+2.36,.25,w+.16,.098)
+        oldbox('t_transom',x,y,z+2.55,.057,w,.30)
+        oldbox('t_jamb',x,y,z+2.71,.24,w+.16,.07)
     try:
-        T.sign=lambda *a:None;T.box=walls
+        T.sign=lambda *a:None;T.box=walls;T.door=frame
         _facade(x,y,d,z,2+side,f,True)
-    finally:T.sign=oldsign;T.box=oldbox
+    finally:T.sign=oldsign;T.box=oldbox;T.door=olddoor
     plaque(x+3.48,y+(d-1.36 if side else 1.36),z,text)
 
 _facade=T.classroom_bay
@@ -818,6 +826,9 @@ def layout_header(rooms,reading):
     out+='inline constexpr FReadingRoom Readings[] = {\n'+'\n'.join(aux)+'\n};\n'
     out+='inline constexpr double MainFloor = %.5f;\n'%DECK
     out+='inline constexpr double RearBase = %.5f;\n'%REAR
+    out+='inline constexpr FPublicDoor Portals[] = {\n'
+    for x,y,w,c,s in sorted(public_entries):out+='    {%.5f,%.5f,%.5f,%.5f,%.5f},\n'%(x,y,w,c,s)
+    out+='};\n'
     if not path.is_file() or path.read_text(encoding='utf8')!=out:path.write_text(out,encoding='utf8',newline='\n')
 
 class Remodel:
@@ -831,6 +842,7 @@ class Remodel:
         residence(self.dormitories)
         dining=upper_dining()
         link_passage()
+        public_entries.clear()
         seats,tables,stacks=public_halls()
         gym()
         tables.extend(hall_entries())
@@ -887,17 +899,6 @@ class Remodel:
                 for v in [3.99,8.671]:
                     pos=world(r,u*w,v*l,3.007*h)
                     self.fans.append(transform(*pos,yaw=(i*79+v*18+u*75)%360))
-        for mi in range(53,58):
-            for node in byid[mi]:
-                p=node['translation']
-                x,z,y=p
-                if abs(y+175.)<.08 and abs(x)<21:
-                    p[0]+=5.32*(1 if x>0 else -1)
-                    p[2]-=.86
-                    p[1]+=.063
-                if abs(y+175.)<.08 and abs(x)<60:
-                    a=163. if abs(x)<27 else 166.
-                    p[1]+=(DECK-.061)*(175-a)/(178.-a)+.03
         self.extras=len(self.extra)
         print('Teaching rooms',len(rooms)-1,'chemistry lab',1,'reading',len(reading),'rotors',len(self.fans),flush=True)
 
@@ -1009,9 +1010,7 @@ def residence(placements):
                     box('d_frame',1.52*s,m+.63*a,z+1.31,.221,.056,2.4)
                 box('d_wall',1.522*s,m,z+2.946,.219,1.316,.991)
                 box('d_frame',1.519*s,m,z+2.431,.225,1.316,.09)
-                box('d_door',2.174*s,m+.595*s,z+1.266,1.132,.068,2.282)
-                box('d_glass',2.209*s,m+.594*s,z+1.816,.767,.091,.466)
-                box('steel',2.578*s,m+.499*s,z+1.147,.179,.159,.043)
+                # The room entry is fitted with a single swing leaf at runtime.
                 num=100*(f+1)+j+(1 if s==1 else 10)
                 box('d_ink',1.394*s,m,z+2.754,.049,.831,.256)
                 K.sign('d_white',str(num),1.363*s,m,z+2.754,.607,.178,-s*pi/2)
@@ -1198,22 +1197,18 @@ def casework():
     box('library',0,0,1.171,1.141,.206,.112)
     box('sun',0,0,1.121,1.068,.18,.028)
 
+public_entries=[]
 def portal(x,y,w,h,angle=0,pairs=2):
     c,s=cos(angle),sin(angle)
     def part(m,u,v,z,W,D,H):box(m,x+c*u-s*v,y+s*u+c*v,z,W,D,H,angle)
     opening=min(3.221,w-.193)
+    public_entries.append((x,y,opening,c,s))
     part('a_alu',0,0,h-.072,w,.156,.144)
     for sign in (-1,1):
         part('a_alu',sign*w*.5,0,h/2,.103,.19,h)
         part('a_alu',sign*opening*.5,0,h/2,.087,.164,h)
         if w-opening>.29:part('c_clear',sign*(w+opening)*.25,0,h/2,(w-opening)*.5,.057,h)
-        part('a_alu',sign*(opening/2-.053),.703,.277,.091,1.51,.159)
-        part('a_alu',sign*(opening/2-.053),.703,2.669,.091,1.51,.089)
-        part('a_alu',sign*(opening/2-.053),1.422,1.46,.079,.088,2.531)
-        part('c_clear',sign*(opening/2-.053),.719,1.462,.027,1.396,2.338)
-        part('a_alu',sign*(opening/2-.052),.706,1.172,.057,1.439,.039)
-        part('steel',sign*(opening/2-.123),1.284,1.43,.036,.057,.731)
-        part('d_ink',sign*(opening/2-.051),.708,1.391,.031,1.341,.14)
+        # The paired glass doors and brass pulls are interactive instances.
     part('a_alu',0,0,2.684,w,.183,.131)
     part('c_clear',0,0,(2.73+h)*.5,w,.059,h-2.73)
     part('a_floor',0,-.193,.069,w+.221,1.081,.139)

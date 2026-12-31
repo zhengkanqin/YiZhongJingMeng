@@ -29,7 +29,7 @@ namespace DreamMenu
         {9,TEXT("环境音效"),TEXT("B")},
         {11,TEXT("鼠标灵敏度"),TEXT("")},
         {8,TEXT("游览时段"),TEXT("T")},
-        {13,TEXT("室内灯光"),TEXT("F")},
+        {13,TEXT("室内总灯"),TEXT("F")},
     };
     inline constexpr int RowCount=UE_ARRAY_COUNT(Rows);
     struct FLink { int Action; const TCHAR* Label; };

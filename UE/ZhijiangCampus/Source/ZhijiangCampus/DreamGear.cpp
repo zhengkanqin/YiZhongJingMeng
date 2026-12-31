@@ -1,9 +1,12 @@
 #include "DreamGear.h"
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -12,20 +15,27 @@
 
 namespace DreamGear
 {
+    static FSoftObjectPath PropPath(const TCHAR* Name)
+    {
+        return FSoftObjectPath(FString::Printf(TEXT("/Game/Campus/Props/SM_%s.SM_%s"),Name,Name));
+    }
     const FItem& Item(int Index)
     {
         static const FItem Items[]={
             {TEXT("空手"),TEXT("游览"),nullptr,TEXT("收起手中物件，恢复游览镜头"),0,0,0,0,0},
-            {TEXT("纸鸢 K-17"),TEXT("手枪"),TEXT("Kite"),TEXT("轻巧的半自动手枪，单击发射"),15,.166f,1.22f,.38f,1.33f},
-            {TEXT("玄鸦 R-45"),TEXT("手枪"),TEXT("Rook"),TEXT("银灰长套筒，重回弹，单击发射"),8,.32f,2.13f,.26f,1.58f},
-            {TEXT("芦影 R-16"),TEXT("步枪"),TEXT("Reed"),TEXT("轻型自动步枪，按住左键连射"),28,.095f,.84f,.47f,1.86f},
-            {TEXT("暮隼 M-41"),TEXT("步枪"),TEXT("Dusk"),TEXT("长镜单发步枪，右键精瞄"),12,.44f,1.68f,.14f,2.17f},
-            {TEXT("鸣雷"),TEXT("投掷"),TEXT("Pulse"),TEXT("蓄力投出，落地后产生冲击波"),0,.83f,0,0,0},
-            {TEXT("流岚"),TEXT("投掷"),TEXT("Mist"),TEXT("蓄力投出，散开一团带光的烟雾"),0,1.02f,0,0,0},
+            {TEXT("纸鸢 K-17"),TEXT("手枪"),TEXT("Kite"),TEXT("轻巧的半自动手枪，后坐力较小"),15,.166f,1.22f,.38f,1.33f},
+            {TEXT("玄鸦 R-45"),TEXT("手枪"),TEXT("Rook"),TEXT("银灰长套筒，射击后需要更长时间恢复准星"),8,.32f,2.13f,.26f,1.58f},
+            {TEXT("芦影 R-16"),TEXT("步枪"),TEXT("Reed"),TEXT("轻型自动步枪，适合短促连射"),28,.095f,.84f,.47f,1.86f},
+            {TEXT("暮隼 M-41"),TEXT("步枪"),TEXT("Dusk"),TEXT("配备高倍率瞄具的单发步枪"),12,.44f,1.68f,.14f,2.17f},
+            {TEXT("鸣雷"),TEXT("投掷"),TEXT("Pulse"),TEXT("弹跳后迸发冲击波，高抛可越过低墙"),0,.83f,0,0,0},
+            {TEXT("流岚"),TEXT("投掷"),TEXT("Mist"),TEXT("散开一团带光的烟雾，低抛可沿地面弹跳"),0,1.02f,0,0,0},
             {TEXT("力场符"),TEXT("护身"),TEXT("Ward"),TEXT("在身外结成护罩，抵消冲击"),0,0,0,0,0},
             {TEXT("速度符"),TEXT("疾行"),TEXT("Swift"),TEXT("步行与奔跑速度提升，持续十二秒"),0,0,0,0,0},
             {TEXT("跳跃符"),TEXT("轻身"),TEXT("Vault"),TEXT("提高起跳高度，持续十二秒"),0,0,0,0,0},
             {TEXT("穿墙符"),TEXT("穿行"),TEXT("Veil"),TEXT("短暂穿过障碍，再次使用可提前返回实体"),0,0,0,0,0},
+            {TEXT("青篁扫帚"),TEXT("近战"),TEXT("Broom"),TEXT("短促横扫，重击可扫过更宽的扇面"),0,.46f,1.32f,.0f,.0f},
+            {TEXT("羽毛球拍"),TEXT("近战"),TEXT("Racket"),TEXT("轻击快速抽打，重击抬腕扣杀"),0,.31f,.86f,.0f,.0f},
+            {TEXT("照夜剑"),TEXT("近战"),TEXT("Sword"),TEXT("轻击斜斩，重击踏前下劈，触及更远"),0,.68f,1.74f,.0f,.0f},
         };
         static_assert(UE_ARRAY_COUNT(Items)==Count);
         return Items[FMath::Clamp(Index,0,int(Count)-1)];
@@ -34,14 +44,16 @@ namespace DreamGear
     {
         static const FLinearColor Colors[]={
             FLinearColor(.7f,.58f,.37f),FLinearColor(.72f,.66f,.49f),FLinearColor(.85f,.64f,.43f),FLinearColor(.73f,.82f,.79f),FLinearColor(.75f,.48f,.2f),
-            FLinearColor(1,.38f,.07f),FLinearColor(.166f,.81f,.91f),FLinearColor(.211f,.84f,1),FLinearColor(1,.59f,.126f),FLinearColor(.437f,.92f,.327f),FLinearColor(.736f,.435f,1)
+            FLinearColor(1,.38f,.07f),FLinearColor(.166f,.81f,.91f),FLinearColor(.211f,.84f,1),FLinearColor(1,.59f,.126f),FLinearColor(.437f,.92f,.327f),FLinearColor(.736f,.435f,1),
+            FLinearColor(.73f,.86f,.54f),FLinearColor(.91f,.68f,.34f),FLinearColor(.57f,.70f,1.f)
         };
         return Colors[FMath::Clamp(I,0,int(Count)-1)];
     }
     UStaticMesh* Mesh(const TCHAR* Name)
     {
         if(!Name||!*Name)return nullptr;
-        const FSoftObjectPath Path(FString::Printf(TEXT("/Game/Campus/Props/SM_%s.SM_%s"),Name,Name));
+        const auto Path=PropPath(Name);
+        if(auto* Ready=Cast<UStaticMesh>(Path.ResolveObject()))return Ready;
         return Cast<UStaticMesh>(Path.TryLoad());
     }
     UStaticMeshComponent* Prop(AActor* Owner,USceneComponent* Parent,const TCHAR* Name,bool First)
@@ -70,8 +82,9 @@ namespace DreamGear
     }
     UMaterialInstanceDynamic* Paint(UStaticMeshComponent* Part,FLinearColor Color,float Power,int Slot)
     {
-        if(!Part)return nullptr;
-        auto* Instance=Part->CreateDynamicMaterialInstance(Slot);
+        if(!Part||Slot<0||Slot>=Part->GetNumMaterials())return nullptr;
+        auto* Instance=Cast<UMaterialInstanceDynamic>(Part->GetMaterial(Slot));
+        if(!Instance)Instance=Part->CreateDynamicMaterialInstance(Slot);
         if(Instance)
         {
             Instance->SetVectorParameterValue(TEXT("Dye"),Color);
@@ -120,15 +133,43 @@ void UDreamGear::Bind(ACharacter* Character,UCameraComponent* Eyes)
     CharmLight=Point(Carrier,Mount,112.f);
     CharmLight->SetRelativeLocation(FVector(32,7,-9));
     Debris.Reserve(104);SoundEvents.Reserve(14);
+    // The streamable manager holds GC references for this character's lifetime.
+    // Load the small view rigs and their effects while the title screen is open.
+    TArray<FSoftObjectPath> Paths;
+    for(int I=Kite;I<DreamGear::Count;++I)
+    {
+        Paths.Add(PropPath(Item(I).Mesh));
+        if(!Gun(I))continue;
+        const FString Base(Item(I).Mesh);
+        Paths.Add(PropPath(*(Base+TEXT("Mag"))));
+        Paths.Add(PropPath(*(Base+(Rifle(I)?TEXT("Bolt"):TEXT("Slide")))));
+    }
+    for(const TCHAR* Id:{TEXT("SleeveR"),TEXT("SleeveL"),TEXT("RifleGlove"),TEXT("PistolGlove"),
+        TEXT("FrontGlove"),TEXT("SupportGlove"),TEXT("RifleThumb"),TEXT("PistolThumb"),TEXT("RifleIndex"),
+        TEXT("PistolIndex"),TEXT("LongTrigger"),TEXT("ShortTrigger"),TEXT("LongFeed"),TEXT("ShortFeed"),
+        TEXT("LoadRifle"),TEXT("LoadPistol"),TEXT("Spark"),TEXT("CharmGlove"),TEXT("CastGlove"),TEXT("MeleeGlove"),
+        TEXT("ReleaseGlove"),TEXT("Halo"),TEXT("Barrier"),TEXT("Shell"),TEXT("Target"),TEXT("Impact"),
+        TEXT("Casing"),TEXT("Smoke"),TEXT("ShockRing"),TEXT("Speck"),TEXT("Sheet"),TEXT("Pen"),TEXT("ExamGlove")})
+        Paths.Add(PropPath(Id));
+    PropStream=UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths));
 }
 void UDreamGear::EndPlay(const EEndPlayReason::Type Reason)
 {
     StopFX();PutTargetAway();
+    if(ArcDashes)ArcDashes->DestroyComponent();
+    if(ArcRing)ArcRing->DestroyComponent();
+    if(ArcBounce)ArcBounce->DestroyComponent();
+    for(auto& Pair:CachedParts)if(Pair.Value)Pair.Value->DestroyComponent();
+    CachedParts.Empty();
+    PropStream.Reset();
     Super::EndPlay(Reason);
 }
 void UDreamGear::Suspend(bool Reset)
 {
-    bActive=bAim=bWheel=false;Windup=0;
+    CancelThrow();
+    bActive=bAim=bWheel=false;
+    SwingLength=HitStop=0;
+    bHeavy=bQueuedHeavy=false;
     bDoNotFire=true;bDry=false;
     OutOfAmmo=CastPower=0;
     NextSlot=INDEX_NONE;
@@ -136,8 +177,8 @@ void UDreamGear::Suspend(bool Reset)
     bBlocked=false;
     WheelIndex=INDEX_NONE;WheelHint=0;
     ReloadLeft=ClockShot=Punch=FireDelay=Recovery=Thrown=CastTime=0;
-    DrawLeft=HitFlash=Aim=PulseFlash=ShieldFlash=Spread=Inspect=0;
-    Pitch=Yaw=SideKick=Run=Sideways=Landing=LastUp=Bob=Stance=0;
+    DrawLeft=HitFlash=Aim=PulseFlash=ShieldFlash=Spread=Inspect=MeleeSwing=0;
+    Pitch=Yaw=SideKick=Run=Sideways=Landing=LastUp=Bob=Stance=EyeDrop=0;
     Impulse=Drift=FVector2D::ZeroVector;
     KickOffset=FRotator::ZeroRotator;
     if(Mount)Mount->SetVisibility(false,true);
@@ -151,24 +192,39 @@ void UDreamGear::Suspend(bool Reset)
     for(auto& V:Cooldown)V=0;
     RunePulse=0;
     if(Reset)Select(0,true);
+    if(Reset){Health=100.f;Energy=MaxEnergy;Recharge=Exhausted=0;}
 }
 void UDreamGear::Resume()
 {
     if(!Mount)return;
     bActive=true;
-    Mount->SetVisibility(true,true);
+    Mount->SetVisibility(true,false);
+    for(auto& Part:Parts)if(Part)Part->SetVisibility(true);
     if(Parts[Flame])Parts[Flame]->SetVisibility(false);
     if(Flash)Flash->SetVisibility(false);
     if(CharmLight)CharmLight->SetVisibility(false);
     Stance=Carrier->IsCrouched()?1.f:0.f;
+    EyeDrop=Stance*(Carrier->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()<50.f?103.f:42.f);
+    Eye->SetRelativeLocation(FVector(0,0,70.+RestHeight-Carrier->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()-EyeDrop));
     DrawLeft=Selected?.29f:0;
     LastUp=0;
     Position(0);
+}
+void UDreamGear::Cycle(int Direction)
+{
+    if(!bActive||bWheel||!Direction)return;
+    // Keep wheel detents received during the lowering animation. Empty hands
+    // remain a separate action, never a surprise stop between two weapons.
+    constexpr int Slots=DreamGear::Count-Kite;
+    const int Current=NextSlot==INDEX_NONE?Selected:NextSlot;
+    const int From=Current==Empty?(Direction>0?-1:0):Current-Kite;
+    Equip(Kite+(From+Direction%Slots+Slots)%Slots);
 }
 void UDreamGear::Equip(int Slot)
 {
     if(!Mount||!bActive||Slot<0||Slot>=DreamGear::Count)return;
     if(Slot==Selected){NextSlot=INDEX_NONE;Lowering=0;return;}
+    CancelThrow();
     if(Selected==Empty||DrawLeft>.18f){Select(Slot);return;}
     if(NextSlot==INDEX_NONE)Lowering=.138f;
     NextSlot=Slot;
@@ -180,22 +236,42 @@ void UDreamGear::Select(int Slot,bool Instant)
     if(!Mount||Slot<0||Slot>=DreamGear::Count)return;
     NextSlot=INDEX_NONE;Lowering=0;
     if(Selected==Slot&&(Slot==Empty||Ready())){bWheel=false;Inspect=0;return;}
-    bWheel=false;WheelIndex=INDEX_NONE;Windup=0;
-    for(auto& P:Parts){if(P){P->DestroyComponent();P=nullptr;}}
+    CancelThrow();
+    SwingLength=HitStop=0;
+    bHeavy=bQueuedHeavy=false;
+    bWheel=false;WheelIndex=INDEX_NONE;
+    if(Selected>=0&&Selected<DreamGear::Count)
+    {
+        for(int I=0;I<ViewPartCount;I++)
+        {
+            if(Parts[I])CachedParts.Add(Selected*ViewPartCount+I,Parts[I]);
+            if(Parts[I])Parts[I]->SetVisibility(false,true);
+            Parts[I]=nullptr;
+        }
+    }
     SparkTint=TrailTint=DotTint=HaloTint=nullptr; Flash->SetVisibility(false);
     EmptySlide=TriggerBend=Punch=Pitch=Yaw=SideKick=CastPower=OutOfAmmo=QueuedPress=0;
     Impulse=FVector2D::ZeroVector;bDry=false;
     Selected=Slot;
     Accent=Hue(Slot);
-    Aim=ReloadLeft=FireDelay=Spread=Inspect=Recovery=Thrown=CastTime=ClockShot=0;
+    Aim=ReloadLeft=FireDelay=Spread=Inspect=Recovery=Thrown=CastTime=ClockShot=MeleeSwing=0;
     bAim=false;
     DrawLeft=Instant?0.f:.345f;
     WheelHint=Slot==Empty?0:4.85f;
     if(!Instant)Play(6,.75f);
     if(Slot==Empty){CharmLight->SetVisibility(false);return;}
+    for(int I=0;I<ViewPartCount;I++)
+    {
+        const int Key=Slot*ViewPartCount+I;
+        if(auto* Cached=CachedParts.Find(Key))
+        {
+            Parts[I]=Cached->Get();
+            CachedParts.Remove(Key);
+        }
+    }
     auto Add=[&](int I,const TCHAR* Name)
     {
-        Parts[I]=Prop(Carrier,Mount,Name,true);
+        if(!Parts[I])Parts[I]=Prop(Carrier,Mount,Name,true);
         if(Parts[I])Parts[I]->SetVisibility(bActive);
         else UE_LOG(LogTemp,Warning,TEXT("Missing view prop %s"),Name);
     };
@@ -230,6 +306,7 @@ void UDreamGear::Select(int Slot,bool Instant)
         Add(SealHalo,TEXT("Halo"));
         HaloTint=Paint(Parts[SealHalo],Accent,0);
     }
+    else if(Melee(Slot))Add(Grip,TEXT("MeleeGlove"));
     else
     {
         Add(Grip,TEXT("CastGlove"));
@@ -239,19 +316,28 @@ void UDreamGear::Select(int Slot,bool Instant)
 }
 bool UDreamGear::CheckMeshes() const
 {
+    for(const auto& Pair:CachedParts)if(!IsValid(Pair.Value)||Pair.Value->IsVisible())return false;
     if(!Selected)return !Parts[Piece];
     if(!(Parts[Piece]&&Parts[Grip]&&Parts[SleeveRight]))return false;
+    if(Melee(Selected))return !Parts[ReleaseGrip]&&Parts[Grip]->GetStaticMesh()==Mesh(TEXT("MeleeGlove"));
     if(Throwable(Selected))return !!Parts[ReleaseGrip];
     if(Rune(Selected))return Parts[SealHalo]&&HaloTint;
     return Parts[Support]&&Parts[Magazine]&&Parts[Mechanism]&&Parts[Flame]&&Parts[SleeveLeft]
         &&Parts[IndexFinger]&&Parts[Thumb]&&Parts[TriggerLever]&&Parts[Feed]&&Parts[LoadingGrip]&&SparkTint&&TrailTint;
+}
+void UDreamGear::AssignQuick(int Index,int Slot)
+{
+    if(Index<0||Index>=UE_ARRAY_COUNT(Quick)||Slot<0||Slot>=DreamGear::Count)return;
+    for(int& Previous:Quick)
+        if(Previous==Slot&&Slot!=Empty){Swap(Quick[Index],Previous);return;}
+    Quick[Index]=Slot;
 }
 void UDreamGear::SetWheel(bool Open)
 {
     bWheel=Open;
     WheelIndex=Open?Selected:INDEX_NONE;
     bDoNotFire=true;
-    if(Open){Recovery=Inspect=QueuedPress=0;bAim=false;}
+    if(Open){CancelThrow();Inspect=QueuedPress=MeleeSwing=HitStop=0;bAim=false;}
 }
 void UDreamGear::BeginAim(bool Held)
 {
@@ -260,7 +346,7 @@ void UDreamGear::BeginAim(bool Held)
 }
 float UDreamGear::SpeedFactor() const
 {
-    return (Remaining[Swift]>0?1.67f:1.f)*(1-Aim*.51f)*(1-.61f*Stance);
+    return (Remaining[Swift]>0?1.67f:1.f)*(1-Aim*.51f)*(1-.61f*Stance)*(HeavySwing()?.67f:1.f);
 }
 float UDreamGear::ZoomFactor(float Base) const
 {
@@ -283,7 +369,10 @@ void UDreamGear::Update(float Dt,APlayerController* Input,bool InMenu,bool Audio
     UpdateClearance(Dt);
     if(Wall>.38f)bAim=false;
     auto Dec=[Dt](float& Time){Time=FMath::Max(0.f,Time-Dt);};
+    if(MeleeSwing>0)TickMelee(Dt,InMenu||NextSlot!=INDEX_NONE);
     for(float* K:{&WheelHint,&HitFlash,&LastResult,&ShieldFlash,&PulseFlash,&RunePulse,&ClockShot,&DrawLeft,&Thrown,&Inspect,&OutOfAmmo,&CastTime})Dec(*K);
+    TickResources(Dt);
+    if(InMenu&&Throwable(Selected))CancelThrow();
     if(Windup&&Thrown<=.574f)ReleaseThrow();
     if(Thrown==0&&CastPower>0){CastPower=0;DrawLeft=.345f;}
     for(int I=Ward;I<=Veil;++I)
@@ -333,12 +422,15 @@ void UDreamGear::Update(float Dt,APlayerController* Input,bool InMenu,bool Audio
     Dec(QueuedPress);
     if(!InMenu&&Accept)
     {
-        BeginAim(Input->IsInputKeyDown(EKeys::RightMouseButton));
+        const bool AltHeld=Input->IsInputKeyDown(EKeys::RightMouseButton);
+        BeginAim(AltHeld);
         if(Input->WasInputKeyJustPressed(EKeys::R))Reload();
         if(Input->WasInputKeyJustPressed(EKeys::I))InspectItem();
         const bool Held=Input->IsInputKeyDown(EKeys::LeftMouseButton);
-        if(!Held)bDoNotFire=false;
-        if(!bDoNotFire)Trigger(Input->WasInputKeyJustPressed(EKeys::LeftMouseButton),Held);
+        const bool RightIsAttack=Melee(Selected)||Throwable(Selected);
+        if(!Held&&(!AltHeld||!RightIsAttack))bDoNotFire=false;
+        if(!bDoNotFire)Trigger(Input->WasInputKeyJustPressed(EKeys::LeftMouseButton),Held,
+            Input->WasInputKeyJustPressed(EKeys::RightMouseButton),AltHeld);
     }
     else if(InMenu)
     {
@@ -353,10 +445,11 @@ void UDreamGear::Update(float Dt,APlayerController* Input,bool InMenu,bool Audio
     }
     AdvanceFX(Dt);
     if(Throwable(Selected)&&Recovery>0&&!InMenu)Recovery=FMath::Min(1.36f,Recovery+Dt);
+    if(Recovery>0||Windup)UpdateForecast();
 }
 void UDreamGear::InspectItem()
 {
-    if(bActive&&Selected&&!Changing()&&!ReloadLeft&&!bAim&&Thrown<=0&&Recovery<=0&&CastTime<=0&&!bWheel)
+    if(bActive&&Selected&&!Changing()&&!ReloadLeft&&!bAim&&Thrown<=0&&Recovery<=0&&CastTime<=0&&!bWheel&&MeleeSwing==0)
         Inspect=Inspect>0?0.f:1.82f;
 }
 void UDreamGear::Reload()
@@ -368,21 +461,31 @@ void UDreamGear::Reload()
     ReloadLeft=Item(Selected).Reload+(bDry?.32f:0.f);
     Play(5,.54f);
 }
-void UDreamGear::Trigger(bool Pressed,bool Held)
+void UDreamGear::Trigger(bool Pressed,bool Held,bool AltPressed,bool AltHeld)
 {
     if(!bActive||Selected==Empty||Changing()||ReloadLeft>0||bWheel||Thrown>0)return;
     if(IsPhasing()&&Selected!=Veil)return;
-    if(Pressed)Inspect=0;
+    if(Pressed||(AltPressed&&(Melee(Selected)||Throwable(Selected))))Inspect=0;
     if(Inspect>0){QueuedPress=0;return;}
     if(Rune(Selected))
     {
         if(Pressed)CastRune(Selected);
         return;
     }
+    if(Melee(Selected))
+    {
+        if(Pressed||AltPressed)
+        {
+            if(MeleeSwing<=0)Swing(AltPressed);
+            else if(MeleeSwing<.105f){QueuedPress=.128f;bQueuedHeavy=AltPressed;}
+        }
+        else if(QueuedPress>0&&MeleeSwing<=0)Swing(bQueuedHeavy);
+        return;
+    }
     if(Throwable(Selected))
     {
-        if(Pressed&&FireDelay<=0)Recovery=.012f;
-        if(Recovery>0&&!Held)Throw();
+        if((Pressed||AltPressed)&&FireDelay<=0&&Recovery<=0){Recovery=.012f;bHighToss=AltPressed;}
+        if(Recovery>0&&!(bHighToss?AltHeld:Held))Throw();
         return;
     }
     if(!Gun(Selected)||Obstructed()){QueuedPress=0;return;}
@@ -477,33 +580,13 @@ void UDreamGear::Fire()
     TriggerBend=1;
     Play(Selected-1,1.f);
 }
-void UDreamGear::Throw()
-{
-    CastPower=Recovery;
-    Recovery=0;
-    Windup=Selected;
-    Thrown=.7f;
-    FireDelay=Item(Selected).Interval;
-}
-void UDreamGear::ReleaseThrow()
-{
-    Windup=0;
-    const FRotator R=Carrier->GetControlRotation();
-    const FVector D=R.Vector();
-    const FVector V=D*(619+695*FMath::Min(1.f,CastPower)) + FVector(0,0,172) + Carrier->GetVelocity()*.49;
-    const FVector P=Eye->GetComponentLocation();
-    const FVector A=WorldSocket(FVector::ZeroVector);
-    FHitResult InitialWall;FCollisionQueryParams Q(SCENE_QUERY_STAT(InitialCast),false,Carrier);
-    bool Hit=GetWorld()->SweepSingleByChannel(InitialWall,P,A,FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(4.3f),Q);
-    Pop(FDreamDebris::Canister,Hit?P:A,V,Selected==Pulse?1.63f:1.161f,Selected,1);
-    ++Throws;
-    Play(6,.52f);
-}
 void UDreamGear::CastRune(int Type)
 {
     if(!Rune(Type)||!bActive)return;
     if(Type==Veil&&IsPhasing()){ClearVeil();Play(8,.69f);return;}
     if(Cooldown[Type]>0||IsPhasing())return;
+    if(Energy<=0){Exhausted=.48f;return;}
+    --Energy;
     Remaining[Type]=Type==Ward?11.f:Type==Veil?6.f:12.f;
     Cooldown[Type]=Remaining[Type]+(Type==Veil?3.f:2.f);
     if(Type==Veil)
@@ -529,6 +612,21 @@ void UDreamGear::CastRune(int Type)
     }
     RuneIndex=Type;RunePulse=1.f;
     CastTime=.55f; Play(8);
+}
+void UDreamGear::TickResources(float Dt)
+{
+    if(!bActive)return;
+    Exhausted=FMath::Max(0.f,Exhausted-Dt);
+    if(Energy<MaxEnergy)
+    {
+        Recharge+=Dt;
+        if(Recharge>=RechargeSeconds)
+        {
+            ++Energy;
+            Recharge=Energy==MaxEnergy?0.f:Recharge-RechargeSeconds;
+        }
+    }
+    if(Health<100.f)Health=FMath::Min(100.f,Health+Dt*.18f);
 }
 bool UDreamGear::Absorb(float Damage)
 {
@@ -577,8 +675,9 @@ void UDreamGear::Practice()
     FHitResult H;
     const FVector At=Eye->GetComponentLocation();
     const FVector D=Carrier->GetControlRotation().Vector();
-    const bool Blocked=GetWorld()->LineTraceSingleByChannel(H,At,At+D*881.,ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(Practice),false,Carrier));
-    const double Dist=Blocked?H.Distance-26.:840.;
+    const double Range=Melee(Selected)?109.:840.;
+    const bool Blocked=GetWorld()->LineTraceSingleByChannel(H,At,At+D*(Range+26.),ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(Practice),false,Carrier));
+    const double Dist=Blocked?H.Distance-26.:Range;
     if(Dist<95)return;
     Target=Prop(Carrier,nullptr,TEXT("Target"));
     if(!Target)return;
@@ -682,6 +781,7 @@ void UDreamGear::Pop(FDreamDebris::EKind Kind,FVector At,FVector V,float Lifetim
 void UDreamGear::Burst(FVector At,int Kind,int PracticeAtRelease)
 {
     using F=FDreamDebris;
+    LastBurstPoint=At;
     if(Kind==Pulse)
     {
         const float Distance=FVector::Dist(At,Carrier->GetActorLocation());
@@ -741,6 +841,7 @@ void UDreamGear::AdvanceFX(float Dt)
         auto& Fx=Debris[i];
         auto* Part=Fx.Mesh.Get();
         Fx.Age+=Dt;
+        if(Part&&Fx.Kind==F::Canister)AdvanceCanister(Fx,Dt);
         float Life=Fx.Age/Fx.Duration;
         if(Part==nullptr||Life>=1.f)
         {
@@ -752,6 +853,7 @@ void UDreamGear::AdvanceFX(float Dt)
             if(PopNow)Bursts.Add(FBurst{Loc,Kind,Session});
             continue;
         }
+        if(Fx.Kind==F::Canister)continue;
         if(Fx.Kind==F::Mark){if(Life>.91f)Part->SetWorldScale3D(FVector(Fx.Factor*Hermite((1.f-Life)*11)));continue;}
         if(Fx.Kind==F::TargetHole)
         {
@@ -797,26 +899,25 @@ void UDreamGear::AdvanceFX(float Dt)
             Part->SetWorldScale3D(FVector(262.f*(1-(1-Life)*(1-Life))));
             Gain(Fx.Tint.Get(),(1-Life)*(1-Life)*1.58f);continue;
         }
-        if(Fx.Kind==F::Canister||Fx.Kind==F::Casing)
+        if(Fx.Kind==F::Casing)
         {
-            const bool Big=Fx.Kind==F::Canister;
             if(Fx.Speed.IsNearlyZero(.01))continue;
             FVector PositionNow=Part->GetComponentLocation();
             float Left=Dt;
             while(Left>.0001f)
             {
-                const float Step=FMath::Min(Left,Big?.0167f:.034f);
+                const float Step=FMath::Min(Left,.034f);
                 Left-=Step;
                 const FVector Next=PositionNow+Fx.Speed*Step+FVector(0,0,-490*Step*Step);
                 Fx.Speed.Z-=980*Step;
                 FHitResult Impact;
                 const FCollisionQueryParams Q(SCENE_QUERY_STAT(DreamArc),false,Carrier);
-                if(GetWorld()->SweepSingleByChannel(Impact,PositionNow,Next,FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(Big?4.38f:.25f),Q))
+                if(GetWorld()->SweepSingleByChannel(Impact,PositionNow,Next,FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(.25f),Q))
                 {
                     const FVector N=Impact.Normal.GetSafeNormal();
                     const double SpeedN=FVector::DotProduct(Fx.Speed,N);
                     PositionNow=Impact.Location+N*.14;
-                    if(SpeedN<-102.)Play(Big?5:4,Big?.66f:.12f);
+                    if(SpeedN<-102.)Play(4,.12f);
                     Fx.Speed=(Fx.Speed-N*SpeedN)*.721-N*FMath::Min(0.,SpeedN)*.393;
                     if(Fx.Speed.SizeSquared()<2700.||Impact.bStartPenetrating)
                     {Fx.Speed=FVector::ZeroVector;break;}
@@ -824,7 +925,7 @@ void UDreamGear::AdvanceFX(float Dt)
                 else PositionNow=Next;
             }
             Part->SetWorldLocation(PositionNow);
-            Part->AddLocalRotation(FRotator(257*Dt,409*Dt,Big?138*Dt:843*Dt));
+            Part->AddLocalRotation(FRotator(257*Dt,409*Dt,843*Dt));
         }
         else
         {
@@ -844,6 +945,11 @@ void UDreamGear::Play(int Type,float Level)
     if(SoundEvents.Num()>=12)SoundEvents.RemoveAt(0,1,EAllowShrinking::No);
     auto& E=SoundEvents.AddDefaulted_GetRef();
     E.Type=Type;E.Amp=Level;E.Length=Type<4?.524f:Type==9?1.439f:Type==10?1.618f:Type==8?.677f:Type==11?.438f:.18f;
+    if(Type>=12&&Type<=14)
+    {
+        E.Length=SwingLength;
+        E.bHeavyStrike=bHeavy;
+    }
     E.Roll=SoundStream.FRandRange(.955f,1.041f);
 }
 void UDreamGear::MixAudio(float* Buffer,int32 N,float Step)
@@ -881,6 +987,17 @@ void UDreamGear::MixAudio(float* Buffer,int32 N,float Step)
             else if(K==10)Value=(High*.066f+.088f*A.Noise)*Fall(1.76f)*FMath::Min(1.f,Time*181);
             else if(K==11)
                 Value=(Tone(1244)*.067f+Tone(1821)*.064f+High*.074f)*Fall(15.f)+A.Noise*.37f*Fall(100);
+            else if(K>=12&&K<=14)
+            {
+                const float Phase=Time/A.Length;
+                const bool Heavy=A.bHeavyStrike;
+                const float Sweep=FMath::Exp(-FMath::Square(Phase-(Heavy?.54f:.416f))*(K==12?29.f:54.f));
+                const float Air=.63f*A.Noise+1.16f*A.Bass;
+                const float Bristles=(.19f+.085f*Tone(71.f))*High;
+                const float Edge=.047f*Tone((K==13?612.f:1078.f)-Phase*274.f);
+                Value=Sweep*(Air+(K==12?Bristles:Edge)+(Heavy?.78f*A.Bass:0.f));
+            }
+            else if(K==15)Value=.6f*A.Noise*Fall(49)+.38f*Tone(104+Fall(80)*97)*Fall(38);
             else
             {
                 const float Click=K==4?3117.f:K==5?1036.f:K==6?729.f:1716.f;

@@ -23,9 +23,6 @@ void ACampusGuide::SetupPerformance()
     bReference=bIsTest && FParse::Param(FCommandLine::Get(),TEXT("CampusBaseline"));
     if(bReference)return;
 
-    // Broad crown meshes already cast the silhouettes. Tiny, masked leaf sprays sway
-    // less than 3 cm. Retain the wind close by without redrawing shadow pages across
-    // the entire campus on every frame. Never apply this to the flag or fan rotors.
     for(TActorIterator<AActor> It(GetWorld());It;++It)
     {
         if(auto* L=Cast<APointLight>(*It))
@@ -37,15 +34,6 @@ void ACampusGuide::SetupPerformance()
                 Bulb->SetMaxDrawDistance(6100.f);
             }
             continue;
-        }
-        auto* Inst=Cast<UInstancedStaticMeshComponent>(It->GetRootComponent());
-        if(!Inst||!Inst->GetStaticMesh())continue;
-        if(Inst->GetStaticMesh()->GetName().StartsWith(TEXT("SM_Leaves")))
-        {
-            Inst->ShadowCacheInvalidationBehavior=EShadowCacheInvalidationBehavior::Rigid;
-            Inst->SetWorldPositionOffsetDisableDistance(3400);
-            Inst->SetCullDistances(7200,10200);
-            Inst->MarkRenderStateDirty();
         }
     }
 }
@@ -98,6 +86,26 @@ void ACampusGuide::ChangeQuality(int Index)
     const bool Balanced=Quality==1&&!bReference;
     if(Balanced)Levels.ReflectionQuality=2;
     Scalability::SetQualityLevels(Levels);
+    if(!bReference)
+    {
+        // Keep the main canopy and its shadow intact at every preset. Only the
+        // fine leaf layer and grass tips fade as their screen coverage drops.
+        static constexpr int LeafRange[]={6150,7850,9600};
+        static constexpr int LawnRange[]={1370,1900,2350};
+        for(TActorIterator<AActor> It(GetWorld());It;++It)
+        {
+            auto* Inst=Cast<UInstancedStaticMeshComponent>(It->GetRootComponent());
+            if(!Inst||!Inst->GetStaticMesh())continue;
+            const FString Name=Inst->GetStaticMesh()->GetName();
+            if(Name.StartsWith(TEXT("SM_Leaves")))
+            {
+                Inst->SetWorldPositionOffsetDisableDistance(2400+900*Quality);
+                Inst->SetCullDistances(LeafRange[Quality]*2/3,LeafRange[Quality]);
+            }
+            else if(Name.StartsWith(TEXT("SM_Lawn")))
+                Inst->SetCullDistances(LawnRange[Quality]*2/3,LawnRange[Quality]);
+        }
+    }
     if(bControlBudget)
     {
         auto Tune=[](const TCHAR* Name,float V)

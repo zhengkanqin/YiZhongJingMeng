@@ -20,7 +20,7 @@ set "USERPROFILE=%DATA%\Profile"
 set "CUDA_CACHE_PATH=%DATA%\CUDA"
 set "HOMEDRIVE=%~d0"
 set "HOMEPATH=%USERPROFILE:~2%"
-set "FLAGS=-noanalytics -NoTrace -nozenautolaunch -NoCrashReportClient -nosplash -noSaveConfig"
+set "FLAGS=-noanalytics -NoTrace -nozenautolaunch -NoCrashReportClient -noSaveConfig -fullscreen"
 if /i "%~1"=="low" set "FLAGS=%FLAGS% -d3d11 -CampusQuality=0"
 start "" /d "%GAME%" "%GAME%\ZhijiangCampus-Win64-Shipping.exe" %FLAGS% "-UserDir=%DATA%" "-CampusHome=%MEM%"
 endlocal
