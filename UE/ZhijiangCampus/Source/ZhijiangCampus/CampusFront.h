@@ -6,13 +6,13 @@
 namespace DreamMenu
 {
     enum class EEntry : uint8 { Tour, Survival, Demolition, Horror, Settings };
-    enum class ERoute : uint8 { Tour, Reserved, Options };
+    enum class ERoute : uint8 { Tour, Reserved, Options, Storm };
     struct FEntry { EEntry Id; const TCHAR* Label; ERoute Route; };
     inline constexpr FEntry Entries[] = {
         {EEntry::Tour,       TEXT("游览模式"), ERoute::Tour},
         {EEntry::Survival,   TEXT("逃杀模式"), ERoute::Reserved},
         {EEntry::Demolition, TEXT("爆破模式"), ERoute::Reserved},
-        {EEntry::Horror,     TEXT("恐怖模式"), ERoute::Reserved},
+        {EEntry::Horror,     TEXT("恐怖模式"), ERoute::Storm},
         {EEntry::Settings,   TEXT("设置"),     ERoute::Options},
     };
     inline constexpr int Count=UE_ARRAY_COUNT(Entries);
@@ -47,4 +47,3 @@ namespace DreamMenu
     inline constexpr int Total=RowCount+LinkCount;
     inline constexpr int Wrap(int Index,int Num){return (Index%Num+Num)%Num;}
 }
-

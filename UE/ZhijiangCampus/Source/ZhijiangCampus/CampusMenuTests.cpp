@@ -19,7 +19,7 @@ namespace CampusFrontTests
             {EKeys::SpaceBar,P::Cover,2,D::ComingSoon}, // 404
             {EKeys::BackSpace,P::Cover,2,D::None}, // 405
             {EKeys::Gamepad_DPad_Down,P::Cover,3,D::None}, // 406
-            {EKeys::Gamepad_FaceButton_Bottom,P::Cover,3,D::ComingSoon}, // 407
+            {EKeys::Gamepad_FaceButton_Bottom,P::Storm,0,D::None}, // 407
             {EKeys::Gamepad_FaceButton_Right,P::Cover,3,D::None}, // 408
             {EKeys::Down,P::Cover,4,D::None}, // 409
             {EKeys::Enter,P::Guide,0,D::None}, // 410
@@ -104,6 +104,7 @@ void ACampusGuide::FrontTest(int Stage)
     const float Dt=GetWorld()->GetDeltaSeconds();
     if(Page==ECampusPage::Walk)Explore(Dt);
     else if(Page==ECampusPage::Film)FrameFilm(Dt);
+    else if(Page==ECampusPage::Storm)StormFrame(Dt);
     else MenuInput();
     if(TourFrames==4||TourFrames==6)
     {
@@ -114,7 +115,9 @@ void ACampusGuide::FrontTest(int Stage)
 
 void ACampusHud::TestPointer()
 {
-    if(!Panel->TourSequence.IsValidIndex(Panel->TourStep)||Panel->TourFrames>5)return;
+    if(!Panel->TourSequence.IsValidIndex(Panel->TourStep))return;
+    // In the gear case Tab opens first, then the pointer clicks the row on frame 12.
+    if(Panel->TourFrames>(Panel->TourSequence[Panel->TourStep]==675?14:5))return;
     const float Base=(H-900)*.5f,Menu=FMath::Max(.068f*W,(W-1784)*.66f);
     const float C=W*.5f,Mid=H*.5f,X=C-614,Y=Mid-402;
     switch(Panel->TourSequence[Panel->TourStep])
@@ -136,6 +139,10 @@ void ACampusHud::TestPointer()
         case 466: Mx=C-112;My=Mid+65;break;
         case 468: Mx=C+112;My=Mid+65;break;
         case 486: Mx=X+610;My=Y+719;break;
+        case 675: Mx=C-222;My=Mid-37;break; // Reed
+        case 578: Mx=C;My=Mid-14;break;
+        case 588: Mx=C+485;My=Mid-232;break; // Last question
+        case 593: Mx=C-41;My=Mid+317;break;  // Correct mistakes
         default:return;
     }
     Panel->bPointer=true;
@@ -150,7 +157,7 @@ bool ACampusGuide::FrontCheck(int Stage) const
     if(!HUDObject||!HUDObject->Gate||!HUDObject->Title||!HUDObject->Ink)return false;
     if(Page==ECampusPage::Album&&!HUDObject->Atlas)return false;
     if(Page==ECampusPage::Cover&&HomeChoice!=Choice)return false;
-    const bool Menu=Page!=ECampusPage::Film&&Page!=ECampusPage::Walk;
+    const bool Menu=Page!=ECampusPage::Film&&Page!=ECampusPage::Walk&&Page!=ECampusPage::Storm;
     if(!bReference&&Menu!=bHideWorld)return false;
     switch(Stage)
     {
@@ -181,4 +188,3 @@ bool ACampusGuide::FrontCheck(int Stage) const
         default:return true;
     }
 }
-

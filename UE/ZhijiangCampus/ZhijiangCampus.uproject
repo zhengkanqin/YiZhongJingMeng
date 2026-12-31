@@ -45,6 +45,10 @@
     {
       "Name": "TcpMessaging",
       "Enabled": false
+    },
+    {
+      "Name": "ModelContextProtocol",
+      "Enabled": false
     }
   ]
 }

@@ -46,8 +46,13 @@ private:
     void Cover();
     void Book();
     void Guide();
+    void GearPanel();
+    void GearList();
+    void GearIcon(int Slot,float X,float Y,float Scale,FLinearColor Color);
     void Walk();
     void Film();
+    void StormOverlay();
+    void ExamOverlay();
     void Modal();
     void Meter();
     bool Active(int Id,float X,float Y,float Width,float Height,int Select=INDEX_NONE);

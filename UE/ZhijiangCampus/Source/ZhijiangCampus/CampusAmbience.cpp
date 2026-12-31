@@ -1,4 +1,6 @@
 #include "CampusGuide.h"
+#include "DreamGear.h"
+#include "DreamStorm.h"
 #include "CampusWalker.h"
 #include "CampusPlaces.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -24,13 +26,22 @@ void ACampusGuide::InitAudio()
 }
 void ACampusGuide::MenuTone(int Type)
 {
-    if(!bSound||!Ambience)return;
+    if(!bSound||(!Ambience&&!bIsTest))return;
     TickKind=Type;
     TickAge=0.f;
 }
 void ACampusGuide::AudioTick(float Dt)
 {
     if(!Ambience)return;
+    const int Need=FMath::Clamp(2304-Ambience->GetAvailableAudioByteCount()/2,0,2304);
+    if(Need<128)return;
+    int16 Pcm[2304];
+    RenderPcm(Dt,Pcm,Need);
+    Ambience->QueueAudio(reinterpret_cast<const uint8*>(Pcm),Need*sizeof(int16));
+}
+void ACampusGuide::RenderPcm(float Dt,int16* Pcm,int Need)
+{
+    check(Need>0&&Need<=2304);
     const FVector P=Walker->GetActorLocation();
     const float Speed=Walker->GetVelocity().Size2D();
     const bool Walk=Page==ECampusPage::Walk && !bFree && Walker->GetCharacterMovement()->IsMovingOnGround();
@@ -46,13 +57,12 @@ void ACampusGuide::AudioTick(float Dt)
     else AudioDistance=57.f;
     constexpr int Rate=24000;
     constexpr float DtSample=1.f/Rate;
-    const int Need=FMath::Clamp(2304-Ambience->GetAvailableAudioByteCount()/2,0,2304);
-    if(Need<128)return;
-    int16 Pcm[2304];
+    float Effects[2304]={};
+    if(Walker->Gear)Walker->Gear->MixAudio(Effects,Need,DtSample);
+    if(Storm)Storm->Sound(Effects,Need,DtSample);
     if(!bSound && AudioLevel<.0001f)
     {
         FMemory::Memzero(Pcm,Need*sizeof(int16));
-        Ambience->QueueAudio(reinterpret_cast<const uint8*>(Pcm),Need*sizeof(int16));
         TickAge=2.f;FootAge=2.f;
         return;
     }
@@ -121,7 +131,6 @@ void ACampusGuide::AudioTick(float Dt)
                         FMath::Exp(-T*140.f)*(.46f*Noise+.35f*FMath::Sin(Phase*1.45f)));
             TickAge+=DtSample;
         }
-        Pcm[I]=int16(FMath::Clamp(Sample*AudioLevel,-.99f,.99f)*32767.f);
+        Pcm[I]=int16(FMath::Clamp((Sample+Effects[I])*AudioLevel,-.99f,.99f)*32767.f);
     }
-    Ambience->QueueAudio(reinterpret_cast<const uint8*>(Pcm),Need*sizeof(int16));
 }

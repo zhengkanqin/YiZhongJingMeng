@@ -1,5 +1,6 @@
 #include "CampusWalker.h"
 #include "CampusGuide.h"
+#include "DreamGear.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -12,6 +13,7 @@ ACampusWalker::ACampusWalker()
     bUseControllerRotationRoll = false;
     bUseControllerRotationYaw = true;
     Lens = CreateDefaultSubobject<UCameraComponent>(TEXT("Eyes"));
+    Gear=CreateDefaultSubobject<UDreamGear>(TEXT("DreamGear"));
     Lens->SetupAttachment(GetCapsuleComponent());
     Lens->bUsePawnControlRotation = true;
     Lens->SetRelativeLocation(FVector(0,0,70));
@@ -23,6 +25,9 @@ ACampusWalker::ACampusWalker()
     Move->GroundFriction = 9;
     Move->BrakingDecelerationWalking = 1940;
     Move->MaxWalkSpeed = 310;
+    Move->GetNavAgentPropertiesRef().bCanCrouch=true;
+    Move->SetCrouchedHalfHeight(68.f);
+    Move->bCrouchMaintainsBaseLocation=true;
     Move->MaxFlySpeed = 1040;
     Move->BrakingDecelerationFlying = 2340;
     Move->AirControl = .42f;
@@ -34,14 +39,19 @@ ACampusWalker::ACampusWalker()
 void ACampusWalker::Navigate(float Forward, float Right, float Lift, bool Fast)
 {
     auto* Move = GetCharacterMovement();
-    Move->MaxWalkSpeed = Fast ? 603.f : 310.f;
+    const float SpeedScale=Gear&&Gear->Active()?Gear->SpeedFactor():1.f;
+    const bool Sprint=Fast&&(!Gear||!Gear->Active()||Gear->CanSprint());
+    Move->MaxWalkSpeed = (Sprint ? 603.f : 310.f)*SpeedScale;
+    Move->MaxWalkSpeedCrouched=310.f*SpeedScale;
     Move->MaxFlySpeed = Fast ? 2760.f : 890.f;
-    Move->MaxAcceleration = Move->IsFlying() ? 4100.f : 1760.f;
+    const bool Veil=Gear&&Gear->IsPhasing();
+    if(Veil)Move->MaxFlySpeed=Fast?546.f:321.f;
+    Move->MaxAcceleration = Move->IsFlying() ? 4100.f : 1760.f*SpeedScale;
     const auto R = GetControlRotation();
     const FRotator Yaw(0,R.Yaw,0);
-    AddMovementInput(Move->IsFlying() ? R.Vector() : Yaw.Vector(), Forward);
+    AddMovementInput(Move->IsFlying()&&!Veil ? R.Vector() : Yaw.Vector(), Forward);
     AddMovementInput(FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y), Right);
-    if(Move->IsFlying()) AddMovementInput(FVector::UpVector, Lift);
+    if(Move->IsFlying()&&!Veil) AddMovementInput(FVector::UpVector, Lift);
 }
 void ACampusWalker::Halt()
 {
@@ -49,9 +59,33 @@ void ACampusWalker::Halt()
     GetCharacterMovement()->StopMovementImmediately();
     StopJumping();
 }
+float ACampusWalker::BaseAdjustment() const
+{
+    return GetDefault<ACampusWalker>()->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()-
+        GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
+}
+void ACampusWalker::SetLowStance(bool Pressed)
+{
+    if(Pressed&&GetCharacterMovement()->IsMovingOnGround())Crouch();
+    else UnCrouch();
+}
+void ACampusWalker::OnStartCrouch(float HalfHeightAdjust,float ScaledHalfHeightAdjust)
+{
+    Super::OnStartCrouch(HalfHeightAdjust,ScaledHalfHeightAdjust);
+    if(Lens&&Gear&&Gear->Active())
+        Lens->SetRelativeLocation(Lens->GetRelativeLocation()+FVector(0,0,HalfHeightAdjust));
+}
+void ACampusWalker::OnEndCrouch(float HalfHeightAdjust,float ScaledHalfHeightAdjust)
+{
+    Super::OnEndCrouch(HalfHeightAdjust,ScaledHalfHeightAdjust);
+    if(Lens&&Gear&&Gear->Active())
+        Lens->SetRelativeLocation(Lens->GetRelativeLocation()-FVector(0,0,HalfHeightAdjust));
+}
 void ACampusWalker::SetFreeCamera(bool bFree)
 {
     Halt();
+    UnCrouch();
+    if(bFree&&IsCrouched())GetCharacterMovement()->UnCrouch();
     SetActorEnableCollision(!bFree);
     GetCharacterMovement()->SetMovementMode(bFree ? MOVE_Flying : MOVE_Walking);
 }
@@ -59,7 +93,7 @@ void ACampusWalker::SetFreeCamera(bool bFree)
 bool ACampusWalker::FindStandingPlace(FVector At, FVector& Out) const
 {
     const auto* Caps = GetCapsuleComponent();
-    const double Half = Caps->GetScaledCapsuleHalfHeight();
+    const double Half = Caps->GetScaledCapsuleHalfHeight()+BaseAdjustment()*Caps->GetShapeScale();
     FCollisionQueryParams Q(SCENE_QUERY_STAT(CampusLanding),false,this);
     for(int Ring=0; Ring<=14; ++Ring)
     {
@@ -81,6 +115,8 @@ bool ACampusWalker::FindStandingPlace(FVector At, FVector& Out) const
 void ACampusWalker::Place(const FVector& At, const FRotator& Look)
 {
     Halt();
+    UnCrouch();
+    if(IsCrouched())GetCharacterMovement()->UnCrouch();
     SetActorLocationAndRotation(At,FRotator(0,Look.Yaw,0),false,nullptr,ETeleportType::TeleportPhysics);
     if(Controller) Controller->SetControlRotation(Look);
 }
@@ -89,4 +125,8 @@ void ACampusWalker::FellOutOfWorld(const UDamageType& DmgType)
     if(auto* Guide = Cast<ACampusGuide>(Controller)) Guide->Visit(0);
     else Super::FellOutOfWorld(DmgType);
 }
-
+float ACampusWalker::TakeDamage(float Amount,const FDamageEvent& Event,AController* InstigatorController,AActor* Source)
+{
+    if(Gear&&Gear->Absorb(Amount))return 0.f;
+    return Super::TakeDamage(Amount,Event,InstigatorController,Source);
+}

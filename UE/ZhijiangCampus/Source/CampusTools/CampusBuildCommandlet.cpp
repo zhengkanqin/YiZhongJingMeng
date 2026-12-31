@@ -9,6 +9,11 @@
 #include "Components/VolumetricCloudComponent.h"
 #include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionTime.h"
+#include "Materials/MaterialExpressionCameraVectorWS.h"
+#include "Materials/MaterialExpressionVertexNormalWS.h"
+#include "Materials/MaterialExpressionVectorParameter.h"
+#include "ImageUtils.h"
+#include "ImageCore.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -266,7 +271,7 @@ struct FChunk
     UStaticMesh* Mesh=nullptr;
     TArray<FTransform> Places;
 };
-FChunk ReadMesh(FInput& IO,const TArray<UMaterial*>& Materials,bool LoadOnly,const TArray<FString>& Only)
+FChunk ReadMesh(FInput& IO,const TArray<UMaterial*>& Materials,bool LoadOnly,const TArray<FString>& Only,bool bProp=false)
 {
     FChunk C;C.Name=IO.Text();C.Label=IO.Text();C.Collision=IO.Num();C.Visual=IO.Num();
     const int32 N=IO.Num();
@@ -288,7 +293,7 @@ FChunk ReadMesh(FInput& IO,const TArray<UMaterial*>& Materials,bool LoadOnly,con
         check(C.Mesh);
         return C;
     }
-    auto* Mesh=Make<UStaticMesh>(TEXT("Mesh"),TEXT("SM_")+C.Name);C.Mesh=Mesh;
+    auto* Mesh=Make<UStaticMesh>(bProp?TEXT("Props"):TEXT("Mesh"),TEXT("SM_")+C.Name);C.Mesh=Mesh;
     FMeshDescription Description;
     FStaticMeshAttributes Attr(Description);
     Attr.Register();
@@ -371,6 +376,7 @@ FChunk ReadMesh(FInput& IO,const TArray<UMaterial*>& Materials,bool LoadOnly,con
     Save(Mesh);
     return C;
 }
+#include "DreamProps.inl"
 
 void Place(UWorld* World,const FChunk& C)
 {
@@ -570,6 +576,7 @@ int32 UCampusBuildCommandlet::Main(const FString& Params)
 {
     using namespace CampusBake;
     FString File;
+    if(FParse::Value(*Params,TEXT("DreamProps="),File))return MakeProps(File);
     // Menu textures are separate from the map. Reimport UI without touching the album or geometry.
     const bool bMenu=FParse::Value(*Params,TEXT("MenuArt="),File);
     if (bMenu || FParse::Value(*Params,TEXT("Album="),File))
@@ -641,7 +648,3 @@ int32 UCampusBuildCommandlet::Main(const FString& Params)
     UE_LOG(LogTemp,Display,TEXT("CAMPUS_MAP_SAVED=%d groups=%d surfaces=%d"),int(Ok),Count,NM);
     return Ok?0:5;
 }
-
-
-
-

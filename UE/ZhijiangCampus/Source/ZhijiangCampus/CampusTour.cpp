@@ -1,4 +1,6 @@
 #include "CampusGuide.h"
+#include "DreamGear.h"
+#include "DreamStorm.h"
 #include "CampusWalker.h"
 #include "CampusPlaces.h"
 #include "CampusHud.h"
@@ -23,7 +25,50 @@
 // A deterministic, opt-in, offline smoke test. Saves and photos go into a separate directory.
 void ACampusGuide::TourStage(int Stage)
 {
-    if((Stage>=400 && Stage<470)||(Stage>=480&&Stage<488))
+    if(Stage>=670&&Stage<700)ControlStage(Stage);
+    else if(Stage>=600&&Stage<670)RigStage(Stage);
+    else if(Stage>=570&&Stage<=599)PaperStage(Stage);
+    else if(Stage>=550&&Stage<=569)
+    {
+        if(Stage==559)EndStorm();
+        else
+        {
+            if(!Storm)BeginStorm();
+            const float Times[]={1.48f,2.72f,4.06f,6.76f,7.337f,8.19f,10.037f,11.35f,14.68f};
+            const float Detail[]={3.89f,5.97f,7.255f,7.492f,7.989f,8.736f,9.096f,9.926f,9.961f,12.907f};
+            Storm->Frame(0,Stage<559?Times[Stage-550]:Detail[Stage-560]);
+        }
+    }
+    else if(Stage>=500&&Stage<540)
+    {
+        using namespace DreamGear;
+        Visit(Stage==522?2:3);
+        Walker->Place(FVector(-2310,-21140,99.08),FRotator(-3.5,11,0));
+        SetControlRotation(FRotator(-3,12,0));
+        bQuiet=false; HintTime=NoticeTime=TravelFade=0;
+        auto* Gear=Walker->Gear.Get();
+        int I=Stage>=501&&Stage<=510?Stage-500:Stage>=511&&Stage<=514?Stage-510:0;
+        if(Stage==520)I=Reed;
+        if(Stage==521)I=Kite;
+        if(Stage==522)I=Rook;
+        if(Stage==523)I=Ward;
+        if(Stage==524)I=Swift;
+        if(Stage==525)I=Vault;
+        if(Stage==526)I=Veil;
+        if(Stage==527)I=Pulse;
+        if(Stage==528)I=Mist;
+        if(Stage==529)I=Veil;
+        if(Stage==530)I=Pulse;
+        if(Stage==531)I=Reed;
+        if(Stage==532)I=Kite;
+        Gear->Select(I,true);Gear->WheelHint=0;
+        if(Stage==500)ToggleGearList(true);
+        if(Stage==520||Stage==521||Stage==531)Gear->Practice();
+        if(Stage==522){Gear->Ammo[I]=3;Gear->Reload();}
+        if(Stage==530)Gear->CastRune(Ward);
+        if(Stage==532)Gear->CastRune(Ward);
+    }
+    else if((Stage>=400 && Stage<470)||(Stage>=480&&Stage<488))
     {
         if(Stage==400 || Stage==450 || Stage==480){HomeChoice=0;SetPage(ECampusPage::Cover);}
         if(Stage==450)bShowFps=false;
@@ -232,6 +277,8 @@ void ACampusGuide::Audit(int Stage)
     bool Passed=Standing&&InRange;
     if((Stage>=400 && Stage<470)||(Stage>=480&&Stage<488))Passed&=FrontCheck(Stage);
     const double Travel=FVector::Dist(QAStart,P);
+    if(Stage>=670&&Stage<700)Passed=ControlAudit(Stage);
+    if(Stage>=600&&Stage<670)Passed&=RigAudit(Stage);
     if(Stage>=300&&Stage<360)
         Passed&=!PathStalled && Waypoint==WalkPath.Num() && WalkPath.Num()>1 && FVector::Dist(WalkPath.Last(),P)<34.;
     if(Stage==98||Stage==99 || (Stage>=150 && Stage<150+CampusPlaces::Count)) Passed&=Travel>27;
@@ -280,6 +327,32 @@ void ACampusGuide::Audit(int Stage)
         case 139: Passed&=Cards.IsValidIndex(2)&&Cards[2]!=nullptr; break;
         default:break;
     }
+    if(Stage>=500&&Stage<540)
+    {
+        auto* G=Walker->Gear.Get();
+        Passed=Page==ECampusPage::Walk&&G->Active()&&G->CheckMeshes();
+        if(Stage==500)Passed&=G->bWheel;
+        if(Stage>=511&&Stage<=514)Passed&=G->Aim>.97f&&G->SightError()<.1f;
+        if(Stage==521)Passed&=G->Shots==1&&G->Score>0;
+        if(Stage==520)Passed&=G->Shots>0;
+        if(Stage==531)Passed&=G->Shots>2;
+        if(Stage==523)Passed&=G->Blocks>0&&G->Remaining[DreamGear::Ward]>0;
+        if(Stage==524)Passed&=G->SpeedFactor()>1.5;
+        if(Stage==525)Passed&=Walker->GetCharacterMovement()->JumpZVelocity>590;
+        if(Stage==526)Passed&=G->IsPhasing()&&!Walker->GetActorEnableCollision();
+        if(Stage==529)Passed&=!G->IsPhasing()&&Walker->GetActorEnableCollision();
+        if(Stage==527||Stage==528||Stage==530)Passed&=G->Throws>0;
+        UE_LOG(LogTemp,Display,TEXT("GEAR_QA %d ammo=%d shots=%d points=%d throw=%d fog=%d can=%d blocks=%d ads=%.3f"),
+            Stage,G->Ammo[G->Selected],G->Shots,G->Score,G->Throws,G->CountFX(FDreamDebris::Fog),G->CountFX(FDreamDebris::Canister),G->Blocks,G->Aim);
+    }
+    if(Stage>=570&&Stage<=572)
+        UE_LOG(LogTemp,Display,TEXT("EXAM_QA %d page=%d sheet=%d questions=%d index=%d done=%d correct=%d score=%d q8=%d"),Stage,int(Page),int(ExamSheet!=nullptr),ExamQuestions.Num(),ExamIndex,int(bExamDone),ExamCorrect,ExamScore,ExamQuestions.Num()==8?ExamQuestions[7].Correct:-1);
+    if(Stage>=550&&Stage<=558)
+        Passed=Page==ECampusPage::Storm&&Storm&&Storm->Valid()&&(Storm->bVisible==(Stage==554||Stage==555))&&(!Walker->Gear->Active())&&!bHideWorld;
+    if(Stage>=560&&Stage<=569)
+        Passed=Page==ECampusPage::Storm&&Storm&&Storm->Valid()&&Storm->bVisible==(Stage>=563&&Stage<=567)&&!Walker->Gear->Active();
+    if(Stage==559)Passed=Page==ECampusPage::Cover&&!Storm&&Choice==3;
+    if(Stage>=570&&Stage<=599)Passed=PaperAudit(Stage);
     FrameTimes.Sort();
     const double Median=FrameTimes.IsEmpty()?0.:FrameTimes[FrameTimes.Num()/2]*1000;
     const auto Tail=[this](int Percent)
@@ -312,6 +385,9 @@ void ACampusGuide::TourTick()
 #endif
     if(!GEngine||!GEngine->GameViewport||!GEngine->GameViewport->Viewport)return;
     if(FScreenshotRequest::IsScreenshotRequested())return;
+#if WITH_EDITOR
+    if(FParse::Param(FCommandLine::Get(),TEXT("CampusReel"))){ReelTick();return;}
+#endif
     if(TourFrames==0)
     {
         ++TourStep;
@@ -336,7 +412,29 @@ void ACampusGuide::TourTick()
         if(Cycles)GPUTime.Add(FPlatformTime::ToMilliseconds(Cycles));
     }
     PrevReal=Now;
+    if(Stage>=670&&Stage<700)ControlTick(Stage,Frames);
+    if(Stage>=600&&Stage<670)RigTick(Stage,Frames);
+    if(Stage>=500&&Stage<540)
+    {
+        auto* G=Walker->Gear.Get();
+        G->BeginAim((Stage>=511&&Stage<=514)||Stage==521);
+        G->Update(GetWorld()->GetDeltaSeconds(),this,G->bWheel,bSound,82.f,false);
+        if(Stage>=523&&Stage<=530&&TourFrames==6)
+        {
+            if(Stage==527||Stage==528||Stage==530){G->Trigger(true,true);G->Trigger(false,false);}
+            else G->CastRune(G->Selected);
+        }
+        if(Stage==523&&TourFrames==Frames-4)G->Absorb(5.f);
+        if(Stage==529&&TourFrames==9)G->ClearVeil();
+        if(Stage==520||Stage==521||Stage==531)
+        {
+            const int T=Stage==520?Frames-2:14;
+            G->Trigger(TourFrames==T,TourFrames>=T&&TourFrames<Frames-1);
+        }
+        G->MoveCamera(GetWorld()->GetDeltaSeconds(),FVector2D::ZeroVector,0,false,false);
+    }
     if((Stage>=400 && Stage<470)||(Stage>=480&&Stage<488))FrontTest(Stage);
+    if(Stage>=576&&Stage<=599)PaperTick(Stage);
     if(Stage>=120 && Stage<=138)
     {
         if(Page==ECampusPage::Walk)Explore(GetWorld()->GetDeltaSeconds()); else MenuInput();
@@ -693,4 +791,3 @@ void ACampusGuide::StepWalkTest()
     SetControlRotation(FRotator(0,Delta.Rotation().Yaw,0));
     Walker->Navigate(1.,0.,0.,Delta.Size2D()>110.);
 }
-

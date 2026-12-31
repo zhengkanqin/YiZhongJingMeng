@@ -1,5 +1,7 @@
 #include "CampusHud.h"
 #include "CampusGuide.h"
+#include "DreamGear.h"
+#include "DreamExam.h"
 #include "CampusPlaces.h"
 #include "CampusWalker.h"
 #include "CanvasItem.h"
@@ -280,7 +282,7 @@ void ACampusHud::Cover()
     Key(TEXT("W / S"),56,F,57,TEXT("选择"));
     Key(TEXT("Enter"),195,F,57,TEXT("确认"));
     Key(TEXT("Esc"),337,F,44,TEXT("退出"));
-    Glyph(TEXT("V  0 . 3 . 0"),W-97,F,14,Alpha(Silk,.73f),true,Numeral,true);
+    Glyph(TEXT("V  0 . 4 . 0"),W-97,F,14,Alpha(Silk,.73f),true,Numeral,true);
     if(!Panel->bIsTest && Intro<1)Box(0,0,W,H,Tone(0x050708,(1-Intro)*.89f));
 }
 void ACampusHud::Modal()
@@ -426,8 +428,8 @@ void ACampusHud::Guide()
             Chevron(A+441+D*120,B,D>0,Hot?Tone(0xA33923):Focus?China:Muted);
         }
     }
-    const TCHAR* Keys[]={TEXT("W A S D"),TEXT("Shift  /  空格"),TEXT("鼠标  /  方向键"),TEXT("右键  /  滚轮"),TEXT("E"),TEXT("V   ·   Q / E"),TEXT("M  /  R"),TEXT("P  /  H"),TEXT("C"),TEXT("Alt + Enter")};
-    const TCHAR* Descs[]={TEXT("移动"),TEXT("快走  /  跳跃"),TEXT("转动视角"),TEXT("拉近  /  调焦"),TEXT("操作吊扇或电子屏"),TEXT("自由镜头 · 下降 / 上升"),TEXT("相册  /  回到校门"),TEXT("拍照  /  隐藏界面"),TEXT("首页跟随镜头"),TEXT("切换窗口与全屏")};
+    const TCHAR* Keys[]={TEXT("W A S D"),TEXT("Shift / Ctrl / 空格"),TEXT("鼠标  /  方向键"),TEXT("右键  /  滚轮"),TEXT("E  /  Q"),TEXT("V   ·   Q / E"),TEXT("M  /  Home"),TEXT("P  /  H"),TEXT("Tab  /  X"),TEXT("N / R / I")};
+    const TCHAR* Descs[]={TEXT("移动"),TEXT("快走 / 蹲下 / 跳跃"),TEXT("转动视角"),TEXT("拉近  /  调焦"),TEXT("互动 / 桌旁开关吊扇"),TEXT("自由镜头 · 下降 / 上升"),TEXT("相册  /  回到校门"),TEXT("拍照  /  隐藏界面"),TEXT("切换装备 / 空手"),TEXT("练习靶 / 换弹 / 检视")};
     for(int I=0;I<10;I++)
     {
         const float B=Y+207+I*43;
@@ -464,14 +466,21 @@ void ACampusHud::Walk()
     Line(79,82,124,82,Alpha(Gold,.83f));
     Glyph(Panel->TimeLabel(),137,82,18,Pale,false,Kai,true);
     const int Room=Panel->RoomNumber();
-    if(Panel->bFree||Room>=0||Panel->AtBoard())
+    const bool Desk=!Panel->bFree && Panel->AtDesk();
+    if(Panel->bFree||Room>=0||Panel->AtBoard()||Desk)
     {
-        const FString Caption=Panel->bFree?TEXT("返回步行"):Room>=0?(Panel->Running[Room]?TEXT("关闭吊扇"):TEXT("打开吊扇"))
+        const FString Fan=Room>=0&&Panel->Running[Room]?TEXT("关闭吊扇"):TEXT("打开吊扇");
+        const FString Caption=Panel->bFree?TEXT("返回步行"):Desk?TEXT("坐下答题"):Room>=0?Fan
             :(Panel->bBoard?TEXT("关闭电子屏"):TEXT("打开电子屏"));
-        Sweep(-24,97,297,54,InkBG,1);
+        Sweep(-54,95,Room>=0&&!Panel->bFree?484:346,57,InkBG,1);
         Key(Panel->bFree?TEXT("V"):TEXT("E"),44,123,29,Caption);
+        if(Room>=0&&!Panel->bFree)
+        {
+            if(Desk)Key(TEXT("Q"),205,123,29,Fan);
+            else Glyph(TEXT("靠近课桌可答题"),198,123,17,Pale,false,Kai,true);
+        }
     }
-    if(Panel->HintTime>0)
+    if(Panel->HintTime>0&&(!Panel->Walker->Gear->Selected||Panel->bFree))
     {
         const bool Free=Panel->bFree;
         const float D=H-49;
@@ -486,7 +495,7 @@ void ACampusHud::Walk()
         else
         {
             Key(TEXT("WASD"),Left,D,65,TEXT("移动"));Key(TEXT("Shift"),Left+156,D,57,TEXT("快走"));
-            Key(TEXT("M"),Left+303,D,31,TEXT("相册"));Key(TEXT("T"),Left+426,D,31,TEXT("时段"));
+            Key(TEXT("M"),Left+303,D,31,TEXT("相册"));Key(TEXT("Tab"),Left+426,D,44,TEXT("装备"));
             Key(TEXT("V"),Left+544,D,31,TEXT("自由镜头"));Key(TEXT("P"),Left+722,D,31,TEXT("拍照"));Key(TEXT("Esc"),Left+845,D,45,TEXT("设置"));
         }
     }
@@ -507,6 +516,231 @@ void ACampusHud::Walk()
         Glyph(Panel->Notice,W*.5f,D,21,Alpha(Silk,O),true,Kai,true);
     }
 }
+
+void ACampusHud::GearIcon(int Slot,float X,float Y,float K,FLinearColor Color)
+{
+    using namespace DreamGear;
+    auto Stroke=[&](float A,float B,float C,float D,float Width=1.64f){Line(X+A*K,Y+B*K,X+C*K,Y+D*K,Color,Width*K);};
+    auto Fill=[&](float A,float B,float C,float D){Box(X+A*K,Y+B*K,C*K,D*K,Color);};
+    if(Gun(Slot))
+    {
+        if(Rifle(Slot))
+        {
+            Fill(-17,-4,33,5);Fill(-24,-2,8,5);
+            Stroke(-23,-2,-23,6,2);Stroke(-10,0,-12,7,3);Stroke(-3,0,0,8,4);
+            Fill(15,-3,10,2);Stroke(10,-3,9,-6,1.5);
+            Fill(-13,-8,Slot==Dusk?13:6,3);
+            if(Slot==Dusk){Fill(21,-4,7,4);Fill(-2,-9,3,5);}
+        }
+        else
+        {
+            Fill(-15,-7,Slot==Kite?28:33,6);
+            Stroke(-7,-1,-10,11,6);Stroke(-14,-2,-6,-2,2);
+            Stroke(-3,3,2,3,1);Stroke(2,-1,2,3,1);
+            if(Slot==Rook){Fill(-14,-10,4,3);Fill(13,-9,3,2);}
+        }
+    }
+    else if(Throwable(Slot))
+    {
+        Stroke(-7,-9,-7,9,2);Stroke(-7,9,7,9,2);Stroke(7,9,7,-9,2);Stroke(7,-9,-7,-9,2);
+        for(int j=-1;j<=1;j++)Stroke(-4,j*4,4,j*4,1.32f);
+        Fill(-4,-13,8,4);Diamond(X-8*K,Y-11*K,3*K,Color,1.2f*K);
+    }
+    else if(Rune(Slot))
+    {
+        Diamond(X,Y,14*K,Color,1.31f*K);
+        const TCHAR* Seals[]={TEXT("御"),TEXT("疾"),TEXT("跃"),TEXT("隐")};
+        Glyph(Seals[Slot-Ward],X,Y,16*K,Color,true,Kai);
+    }
+    else Ginkgo(X,Y,27*K,-27,Color);
+}
+void ACampusHud::GearList()
+{
+    using namespace DreamGear;
+    auto* G=Panel->Walker->Gear.Get();
+    const float C=W*.5f,D=H*.5f;
+    Box(0,0,W,H,Tone(0x030609,.72f));
+    Box(C-516,D-319,1032,636,Tone(0x121615,.834f));
+    Line(C-492,D-300,C+492,D-300,Alpha(Gold,.33f));
+    Line(C-492,D+299,C+492,D+299,Alpha(Gold,.33f));
+    Sweep(C-808,D-371,1616,759,Tone(0x060a0d,.975f));
+    Sweep(C-711,D-317,1422,684,Tone(0x0d1113,.955f),1);
+    Glyph(TEXT("随 身 之 物"),C,D-254,43,Snow,true,Brush,true);
+    Rule(C-316,D-218,276,.67f);Rule(C+40,D-218,276,.67f);
+    Ginkgo(C,D-218,36,-20,Gold);
+    const TCHAR* KeyNames[]={TEXT("X"),TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0")};
+    for(int I=0;I<DreamGear::Count;I++)
+    {
+        const int J=I-1;
+        const float X=I?C+((J/5)*2-1)*222:C,Y=I?D-151+(J%5)*57.f:D+148;
+        const bool Hover=Mx>=X-204&&Mx<X+204&&My>=Y-25&&My<Y+25;
+        if(Hover)
+        {
+            Hovered=700+I;
+            if(Panel->bPointer&&G->WheelIndex!=I){G->WheelIndex=I;Panel->MenuTone(0);}
+        }
+        const bool Lit=I==G->WheelIndex;
+        if(Lit)
+        {
+            Box(X-191,Y-22,382,44,Tone(0xD8C9A8));
+            Sweep(X-226,Y-27,452,58,Tone(0xE6D6B5));
+            Diamond(X-187,Y,3,China,1.5f);
+        }
+        else Rule(X-186,Y+25,377,.249f);
+        const FLinearColor InkColor=Lit?China:Silk;
+        Glyph(KeyNames[I],X-169,Y,20,Lit?China:Gold,true,Numeral);
+        GearIcon(I,X-111,Y,1.024f,Lit?China:Rune(I)?Hue(I):Muted);
+        Glyph(Item(I).Name,X-62,Y,24,InkColor,false,Kai,!Lit);
+        Glyph(Item(I).Category,X+124,Y,16,Lit?Tone(0x514435):Muted,true,Kai);
+        if(G->Selected==I){Diamond(X+168,Y,6,Lit?Ember:Gold,1.4f);Diamond(X+168,Y,2,Lit?Ember:Gold,2);}
+    }
+    const int Slot=G->WheelIndex;
+    Glyph(Item(Slot).Detail,C,D+211,21,Pale,true,Kai,true);
+    Glyph(TEXT("数字键直接切换     ·     滚轮选择     ·     左键或回车确认     ·     Tab 关闭"),C,D+266,17,Muted,true,Body,true);
+}
+void ACampusHud::GearPanel()
+{
+    using namespace DreamGear;
+    auto* G=Panel->Walker->Gear.Get();
+    if(!G||!G->Active()||Panel->bFree)return;
+    if(G->bWheel){GearList();return;}
+    const int Slot=G->Selected;
+    const float C=W*.5f,D=H*.5f;
+    const bool Weapon=Gun(Slot),Cast=Throwable(Slot);
+    const float Hit=FMath::Clamp(G->HitFlash*3.05f,0.f,1.f);
+    const float Progress=G->ReloadProgress();
+    const bool Ready=!G->Changing()&&!G->ReloadLeft&&!G->InspectTime()&&!G->IsPhasing();
+    const bool Blocked=Weapon&&G->Obstructed();
+    const auto Warm=Tone(0xff996b);
+    if(Slot==Dusk&&G->Aim>.89f)
+    {
+        float A=Ease((G->Aim-.89f)*10.f);
+        // Scope aperture is 2.029 cm in radius, 32.86 cm ahead of the eye.
+        const float R=.966f*W*.5f*2.029f/(32.86f*FMath::Tan(FMath::DegreesToRadians(G->ViewFov()*.5f)));
+        Box(C-1.7f,D-1.7f,3.4f,3.4f,Tone(0x1a1311,.94f*A));
+        Box(C-.94f,D-.94f,1.88f,1.88f,Tone(0xff5834,.96f*A));
+        for(int I=0;I<4;I++)
+        {
+            const float Angle=I*PI*.5f;
+            const float X=FMath::Cos(Angle),Y=FMath::Sin(Angle);
+            Line(C+X*8,D+Y*8,C+X*R,D+Y*R,Tone(0x14150f,.89f*A),1.12f);
+            Line(C+X*R*.764f,D+Y*R*.764f,C+X*R,D+Y*R,Tone(0x14150f,.86f*A),2.88f);
+            for(int J=1;J<=4;J++)
+            {
+                const float P=J*R*.164f;
+                Line(C+P*X-3*Y,D+P*Y+3*X,C+P*X+3*Y,D+P*Y-3*X,Tone(0x0e0e0a,.81f*A),1.f);
+            }
+        }
+    }
+    if(Weapon||Cast)
+    {
+        const float F=1.f-G->Aim, Space=6.26f+G->Spread*3.19f;
+        if(F>.012f&&Ready&&!Blocked)
+        {
+            for(int j=0;j<4;j++)
+            {
+                const float X=FMath::Cos(j*PI*.5f),Y=FMath::Sin(j*PI*.5f);
+                Line(C+Space*X,D+Space*Y,C+(Space+8)*X,D+(Space+8)*Y,Tone(0x111111,F*.58f),3.05f);
+                Line(C+Space*X,D+Space*Y,C+(Space+8)*X,D+(Space+8)*Y,Alpha(Snow,F*.9f),1.25f);
+            }
+            Box(C-1.25,D-1.25,2.5,2.5,Alpha(Snow,F));
+        }
+        if(G->TargetUp()&&G->LastResult>0&&G->LastPoints==0)
+        {
+            const float A=Ease(FMath::Min(G->LastResult/.28f,1.f));
+            Glyph(TEXT("脱靶"),C,D-53,18,Alpha(Silk,A),true,Kai,true);
+        }
+        if(Hit>0)
+        {
+            for(int X:{-1,1})for(int Y:{-1,1})
+                Line(C+8*X,D+8*Y,C+15*X,D+15*Y,Alpha(Pale,Hit),2.1f);
+            Glyph(FString::Printf(TEXT("+%d"),G->LastPoints),C+38,D-26-(1-Hit)*28,25,Alpha(Pale,Hit),true,Numeral,true);
+        }
+    }
+    if(G->TargetUp())
+    {
+        Sweep(C-238,21,476,59,Tone(0x070808,.84f),1);
+        Glyph(FString::Printf(TEXT("练习靶    %d 环   ·   命中 %d / %d    ·    N 收起"),G->Score,G->Hits,G->Shots),C,50,19,Silk,true,Kai,true);
+    }
+    if(Slot>0)
+    {
+        const float L=31,Y=H-69;
+        const auto KeyColor=Weapon&&G->Ammo[Slot]<=FMath::Max(1,Item(Slot).Capacity/5)?Warm:Pale;
+        Sweep(L-46,Y-49,394,100,Tone(0x07090b,.807f),1);
+        Box(L-8,Y-39,303,79,Tone(0x080a0b,.58f));
+        Line(L-8,Y-39,L+295,Y-39,Alpha(Gold,.56f));
+        GearIcon(Slot,L+25,Y-5,1.123f,G->Accent);
+        Glyph(Item(Slot).Name,L+60,Y-13,21.6f,Silk,false,Kai,true);
+        FString Label=Weapon?TEXT("R 换弹    I 检视"):Cast?TEXT("按住左键蓄力，松开投出"):G->IsPhasing()?TEXT("再次使用可解除"):TEXT("左键施符");
+        if(Weapon)
+        {
+            if(G->ReloadLeft>0)
+            {
+                Label=Progress<.219f?TEXT("松开握把"):Progress<.365f?TEXT("取出弹匣"):Progress<.564f?TEXT("更换弹匣"):
+                    Progress<.738f?TEXT("推入弹匣"):G->DryReload()&&Progress<.886f?
+                    (Rifle(Slot)?TEXT("释放枪机"):TEXT("释放套筒")):TEXT("握持复位");
+            }
+            else if(Blocked)Label=TEXT("离墙太近");
+            else if(!G->Ammo[Slot])Label=TEXT("空仓   ·   R 换弹");
+        }
+        if(Rune(Slot)&&G->Cooldown[Slot]>0&&!G->Remaining[Slot])Label=FString::Printf(TEXT("冷却   %.1f 秒"),G->Cooldown[Slot]);
+        if(G->InspectTime()>0)Label=TEXT("I 收起检视");
+        if(G->IsPhasing()&&Slot!=Veil)Label=TEXT("穿行中    0 选择穿墙符");
+        if(G->Changing())Label=TEXT("切换中");
+        Glyph(Label,L+60,Y+15,16.5f,Blocked||(!G->Ammo[Slot]&&Weapon&&!G->ReloadLeft)?Warm:Silk,false,Kai,true);
+        if(Weapon)
+        {
+            const int Capacity=Item(Slot).Capacity;
+            Glyph(FString::Printf(TEXT("%02d"),G->Ammo[Slot]),L+219,Y-3,36,KeyColor,true,Numeral,true);
+            Glyph(FString::Printf(TEXT("/ %02d"),Capacity),L+264,Y+1,17,Silk,true,Numeral,true);
+            if(G->ReloadLeft>0)
+            {
+                Box(L+3,Y+33,281,3.f,Alpha(Gold,.21f));
+                Box(L+3,Y+33,281*Progress,3.f,Pale);
+                Box(L+3+.733f*281,Y+30,1.62f,8,Silk);
+            }
+            else
+            {
+                const float Spacing=281.f/Capacity;
+                for(int i=0;i<Capacity;i++)
+                    Box(L+3+i*Spacing,Y+33,Spacing-1.6f,2.83f,i<G->Ammo[Slot]?Alpha(KeyColor,.89f):Alpha(Muted,.29f));
+            }
+        }
+        else if(Cast&&G->Charge()>0)
+        {
+            const float Fill=FMath::Min(1.f,G->Charge());
+            Box(C-48,D+35,96,5.4f,Tone(0x070709,.78f));
+            Box(C-47,D+36,94*Fill,3.2f,Fill<1?Pale:Hue(Slot));
+        }
+    }
+    int r=0;
+    for(int I=Ward;I<=Veil;I++)if(G->Remaining[I]>0)
+    {
+        const float Y=H-(Slot?152.f:74.f)-r++*45.f;
+        Sweep(-34,Y-29,287,58,Tone(0x0c0d12,.83f),1);
+        GearIcon(I,46,Y,.927f,Hue(I));
+        Glyph(FString::Printf(TEXT("%s   %.1f"),Item(I).Name,G->Remaining[I]),74,Y,18,Silk,false,Kai,true);
+    }
+    if(G->RunePulse>0)
+    {
+        const float Op=FMath::Sin(G->RunePulse*PI);
+        Glow(C,D,106,Alpha(Hue(G->RuneIndex),.136f*Op));
+        GearIcon(G->RuneIndex,C,D,1.814f+G->RunePulse,Alpha(Hue(G->RuneIndex),Op));
+    }
+    if(G->IsPhasing()||G->ShieldFlash>0)
+    {
+        const float K=G->IsPhasing()?.274f:G->ShieldFlash*.535f;
+        for(float P:{0.f,W})Glow(P,D,H*.837f,Alpha(Hue(G->IsPhasing()?Veil:Ward),K));
+    }
+    if(G->PulseFlash>.01f)Box(0,0,W,H,Alpha(Hue(Pulse),G->PulseFlash*.215f));
+    if(G->WheelHint>0&&Slot!=Empty&&Panel->NoticeTime<=0&&!Panel->HintTime)
+    {
+        const FString GuideText=Gun(Slot)?TEXT("左键开火    右键瞄准    N 练习靶    Tab 装备    X 空手"):FString(Item(Slot).Detail)+TEXT("     ·     X 空手");
+        Sweep(C-354,H-83,708,69,Tone(0x080809,.82f),1);
+        Glyph(GuideText,C,H-49,19,Silk,true,Kai,true);
+    }
+}
+
 void ACampusHud::Meter()
 {
     if(!Panel->bShowFps||Panel->FrameAverage<1.f||Panel->bQuiet)return;
@@ -539,6 +773,164 @@ void ACampusHud::Film()
     }
     if(Shade.A>.005f)Box(0,0,W,H,Shade);
 }
+void ACampusHud::ExamOverlay()
+{
+    using namespace DreamExam;
+    if(!Panel->ExamQuestions.IsValidIndex(Panel->ExamIndex))return;
+    const int Index=Panel->ExamIndex;
+    const auto& Q=Panel->ExamQuestions[Index];
+    const bool Graded=Panel->bExamDone;
+    const bool RetryMode=Panel->RetryQuestions!=0;
+    const bool AtEnd=Panel->ExamNeighbour(1)==INDEX_NONE;
+    const int Answer=Panel->ExamSelected[Index];
+    const auto InkBlack=Tone(0x222824),Faded=Tone(0x68665B),Paper=Tone(0xF9F4E6);
+    const auto Rust=Tone(0xA2392A),Jade=Tone(0x21564C),Hair=Tone(0xD2C8B1);
+    const float C=W*.5f,D=H*.5f;
+    const float X=C-563,Y=D-378,R=C+563;
+    auto Hit=[&](int Id,float L,float T,float Width,float Height)
+    {
+        const bool Hot=Mx>=L&&Mx<L+Width&&My>=T&&My<T+Height;
+        if(Hot)Hovered=Id;
+        return Hot;
+    };
+    auto Label=[&](const FString& Text,float L,float T,float Size,FLinearColor Color,float MaxWidth)
+    {
+        // Leave room for mixed Latin/CJK strings and the longer answer explanations.
+        float Units=0;
+        for(TCHAR Ch:Text)Units+=Ch<128?(Ch==' '? .33f:.62f):1.03f;
+        Glyph(Text,L,T,FMath::Min(Size,MaxWidth/FMath::Max(1.f,Units)),Color,false,Body);
+    };
+    auto MarkAnswer=[&](float U,float V,bool Right,float Size)
+    {
+        if(Right)
+        {
+            Line(U-Size,V,U-.25f*Size,V+.62f*Size,Jade,2.4f);
+            Line(U-.25f*Size,V+.62f*Size,U+Size,V-.77f*Size,Jade,2.4f);
+        }
+        else
+        {
+            Line(U-Size,V-Size,U+Size,V+Size,Rust,2.1f);
+            Line(U-Size,V+Size,U+Size,V-Size,Rust,2.1f);
+        }
+    };
+    Box(0,0,W,H,Tone(0x080E10,.63f));
+    for(int I=5;I>0;I--)Box(X-I*5,Y-I*3+10,1126+I*10,756+I*8,Tone(0x060703,.085f));
+    Box(X+8,Y+7,1126,756,Tone(0xBCB39E));
+    Box(X+4,Y+4,1126,756,Tone(0xE7DFC9));
+    Box(X,Y,1126,756,Paper);
+    Box(X,Y,13,756,Jade);
+    for(int J=0;J<70;J++)Line(X+37,Y+15+J*10.4f,X+37,Y+19+J*10.4f,Hair);
+    for(int I=0;I<4;I++)Box(X+24,Y+48+I*219,19,3,Tone(0x979383));
+    const float L=X+69,End=R-56;
+    Ginkgo(End-22,Y+337,385,14,Alpha(Jade,.038f));
+    Glyph(TEXT("枝江一中"),L,Y+57,39,InkBlack,false,Brush);
+    Line(L+174,Y+37,L+174,Y+77,Hair);
+    const TCHAR* Heading=RetryMode?(Graded?TEXT("综合练习    /    订正结果"):TEXT("综合练习    /    错题订正")):
+        Graded?TEXT("综合练习    /    试卷讲评"):TEXT("综合练习    /    单项选择");
+    Glyph(Heading,L+195,Y+58,22,Faded,false,Kai);
+    if(Graded)
+    {
+        Glyph(FString::FromInt(Panel->ExamScore),End-332,Y+54,54,Rust,true,Numeral);
+        const FString ScoreText=RetryMode?FString::Printf(TEXT("分    初次 %d 分"),Panel->InitialScore):
+            FString::Printf(TEXT("分    答对 %d / 8 题"),Panel->ExamCorrect);
+        Glyph(ScoreText,End-270,Y+56,21,Rust,false,Kai);
+        Seal(End-28,Y+28,TEXT("已阅"),30);
+    }
+    else
+    {
+        int Done=0;
+        int Total=0;
+        for(int I=0;I<Count;I++)
+            if(Panel->EditableQuestion(I)){++Total;Done+=Panel->ExamSelected[I]>=0;}
+        const FString Progress=RetryMode?FString::Printf(TEXT("已改  %d / %d    ·    初次 %d 分"),Done,Total,Panel->InitialScore):
+            FString::Printf(TEXT("已答  %d / %d    ·    满分 100 分"),Done,Total);
+        Glyph(Progress,End-180,Y+56,19,Faded,true,Kai);
+        Seal(End-28,Y+28,TEXT("随堂"),30);
+    }
+    Line(L,Y+98,End,Y+98,Jade,1.75f);
+    Line(L,Y+103,End,Y+103,Jade);
+    float V=Y+146;
+    Box(L,V-18,94,36,Jade);
+    Glyph(Q.Subject,L+47,V,19,Paper,true,Kai);
+    Glyph(FString::Printf(TEXT("第 %d 题    /    %d 分"),Index+1,Points(Index)),L+116,V,21,InkBlack,false,Kai);
+    for(int I=0;I<Count;++I)
+    {
+        const float U=End-7*58-22+I*58;
+        if(!Panel->EditableQuestion(I))
+        {
+            Box(U-22,V-18,44,36,Tone(0xECE9DD));
+            MarkAnswer(U,V,true,8);
+            continue;
+        }
+        const bool Hot=Hit(IndexBase+I,U-24,V-22,48,44);
+        const bool Here=Index==I;
+        const bool Filled=Panel->ExamSelected[I]!=INDEX_NONE;
+        const bool Correct=Panel->ExamSelected[I]==Panel->ExamQuestions[I].Correct;
+        const auto Color=Graded?(Correct?Jade:Rust):Jade;
+        Box(U-22,V-18,44,36,Here?Color:Hot?Tone(0xE5DAC1):Filled?Alpha(Color,.115f):Tone(0xEEE9DC));
+        Glyph(FString::Printf(TEXT("%02d"),I+1),U,V-1,18,Here?Paper:Filled?Color:Faded,true,Numeral);
+        if(Here||Filled)Line(U-20,V+23,U+20,V+23,Color,Here?2.45f:1.21f);
+    }
+    Label(Q.Stem,L,Y+219,26,InkBlack,End-L);
+    for(int I=0;I<4;++I)
+    {
+        const bool Selected=Answer==I,Right=Graded&&I==Q.Correct;
+        const float O=Y+293+I*71;
+        const bool Hot=!Graded&&Hit(OptionBase+I,L,O-31,End-L,62);
+        const auto Color=Graded&&Selected&&!Right?Rust:Jade;
+        const bool Lit=Selected||Right;
+        const float Pulse=Panel->ExamFlash/.25f;
+        Box(L,O-30,End-L,60,Lit?Alpha(Color,.112f+.042f*Pulse):Hot?Tone(0xEAE1CB):Tone(0xF3EEDC,.9f));
+        if(Lit||Hot)Box(L,O-30,4,60,Color);
+        Box(L+18,O-18,36,36,Lit?Color:Hot?Tone(0xD4C9AE):Tone(0xE4DCC6));
+        Glyph(FString::Chr(TCHAR('A'+I)),L+36,O,21,Lit?Paper:InkBlack,true,Numeral);
+        Label(Q.Options[I],L+75,O,21,Lit?Color:InkBlack,End-L-220);
+        if(Graded&&Lit)
+        {
+            Glyph(Right?TEXT("正确答案"):TEXT("你的选择"),End-84,O,17,Color,true,Kai);
+            MarkAnswer(End-28,O,Right,9);
+        }
+        else if(Selected){MarkAnswer(End-35,O,true,11);}
+    }
+    V=Y+590;
+    if(Graded)
+    {
+        Glyph(TEXT("解析"),L,V,24,Rust,false,Brush);
+        Label(Q.Explanation,L+68,V,20,InkBlack,End-L-68);
+    }
+    else if(Panel->ExamWarning>0.f)
+        Glyph(TEXT("本题还没有作答，请先选一个答案。"),L,V,21,Rust,false,Body);
+    else
+        Glyph(RetryMode?TEXT("只需订正错题。已答对的题目保留得分，选项顺序可能变化。"):
+            TEXT("点击选项或按 1 - 4、A - D 作答。交卷前可点击题号检查和改答。"),L,V,19,Faded,false,Kai);
+    Line(L,Y+645,End,Y+645,Hair);
+    auto Button=[&](int Id,float U,float Width,const TCHAR* Name,bool Main=false)
+    {
+        const bool Hot=Hit(Id,U,Y+668,Width,55);
+        Box(U,Y+668,Width,55,Main?(Hot?Tone(0x367768):Jade):Hot?Tone(0xDFD3B7):Tone(0xEDE5D1));
+        Glyph(Name,U+Width*.5f,Y+695,19,Main?Paper:InkBlack,true,Body);
+    };
+    Button(Close,L,188,Graded?TEXT("收好试卷  Esc"):TEXT("离开座位  Esc"));
+    if(Graded)
+    {
+        Button(Fresh,L+201,158,TEXT("再练一套  N"));
+        if(Panel->ExamCorrect<Count)
+        {
+            Button(Retry,L+372,164,TEXT("错题订正  R"));
+            Button(Miss,End-211,211,TEXT("下一道错题  Tab"),true);
+        }
+        else
+            Button(Next,End-211,211,TEXT("查看下一题"),true);
+        Button(Back,End-430,94,TEXT("上一题"));
+        if(Panel->ExamCorrect<Count)Button(Next,End-321,94,TEXT("下一题"));
+        else Glyph(TEXT("左右键翻页"),End-274,Y+696,16,Faded,true,Kai);
+    }
+    else
+    {
+        if(Panel->ExamNeighbour(-1)!=INDEX_NONE)Button(Back,End-396,158,TEXT("上一题  Q"));
+        Button(Next,End-220,220,AtEnd?(RetryMode?TEXT("检查订正  Enter"):TEXT("交卷  Enter")):TEXT("下一题  Enter"),true);
+    }
+}
 void ACampusHud::DrawHUD()
 {
     Super::DrawHUD();
@@ -562,11 +954,14 @@ void ACampusHud::DrawHUD()
     switch(Panel->Page)
     {
         case ECampusPage::Cover:Cover();break;
+        case ECampusPage::Storm:StormOverlay();break;
+        case ECampusPage::Exam:ExamOverlay();break;
         case ECampusPage::Album:Book();break;
         case ECampusPage::Guide:Guide();break;
         case ECampusPage::Film:Film();break;
         case ECampusPage::Walk:
-            if(!Panel->bQuiet){Walk();Meter();}
+            if(!Panel->bQuiet&&!Panel->Walker->Gear->bWheel){Walk();Meter();}
+            if(!Panel->bQuiet||Panel->Walker->Gear->bWheel)GearPanel();
             if(Panel->TravelFade>0)Box(0,0,W,H,Tone(0x090A0A,.98f*Ease(Panel->TravelFade/.42f)));
             if(Panel->PhotoFlash>0)Box(0,0,W,H,Tone(0xFFF7E4,.31f*Panel->PhotoFlash/.18f));
             break;
@@ -574,5 +969,3 @@ void ACampusHud::DrawHUD()
     if(bBlocked){bBlocked=false;Modal();}
     if(Panel->bIsTest){Panel->HudUsec+=(FPlatformTime::Seconds()-Start)*1.e6;Panel->HudFrames++;}
 }
-
-

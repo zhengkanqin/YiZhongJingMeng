@@ -3,6 +3,7 @@
 #include "Async/Future.h"
 #include "GameFramework/PlayerController.h"
 #include "CampusFront.h"
+#include "DreamExam.h"
 #include "CampusGuide.generated.h"
 
 class ACampusWalker;
@@ -11,8 +12,9 @@ class ACampusHud;
 class UMaterialInstanceDynamic;
 class USoundWaveProcedural;
 class UAudioComponent;
+class UStaticMeshComponent;
 
-enum class ECampusPage : uint8 { Cover, Walk, Album, Guide, Film };
+enum class ECampusPage : uint8 { Cover, Walk, Album, Guide, Film, Storm, Exam };
 
 UCLASS()
 class ZHIJIANGCAMPUS_API ACampusGuide : public APlayerController
@@ -58,6 +60,16 @@ private:
     int RoomNumber() const;
     bool AtBoard() const;
     void UseNearby();
+    bool AtDesk() const;
+    void BeginExam();
+    void EndExam();
+    void ExamInput();
+    void ChooseAnswer(int Option);
+    void ExamAction(int Action);
+    bool SubmitExam();
+    void StartPaper();
+    int ExamNeighbour(int Step) const;
+    bool EditableQuestion(int Index) const;
     void FanTick(float Dt);
     // Shell state and mode registry remain independent from the campus save and map.
     DreamMenu::EDialog Dialog=DreamMenu::EDialog::None;
@@ -117,10 +129,29 @@ private:
     void BeginWalkTest(int Stage);
     void StepWalkTest();
 
+    UPROPERTY(Transient) TObjectPtr<class UDreamStorm> Storm;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ExamSheet;
+    TArray<struct FExamQuestion> ExamQuestions;
+    int ExamIndex=0, ExamScore=0, ExamCorrect=0;
+    int InitialScore=0;
+    uint32 RetryQuestions=0;
+    int ExamSelected[DreamExam::Count]={-1,-1,-1,-1,-1,-1,-1,-1};
+    bool bExamDone=false;
+    int ExamFocus=0;
+    float ExamWarning=0;
+    FRotator ExamLook=FRotator::ZeroRotator;
+    float ExamFlash=0.f, ExamSavedFov=82.f;
+    FVector ExamSavedCameraOffset=FVector(0,0,70);
+    FRandomStream ExamRandom{1208};
+    void BeginStorm();
+    void EndStorm();
+    void StormFrame(float Dt);
     void StartVisit();
     void SetPage(ECampusPage NewPage);
     void MenuInput();
     void Activate(int Action);
+    void ToggleGearList(bool Open);
+    bool GearInput(float Dt);
     void Explore(float Dt);
     void Snap();
     void UpdatePhoto();
@@ -143,8 +174,26 @@ private:
     float CutAge=0.f,CutAlpha=0.f;
     FString ClipLabel;
     void TourStage(int Stage);
+    void PaperStage(int Stage);
+    void PaperTick(int Stage);
+    bool PaperAudit(int Stage) const;
+    TArray<FString> PreviousStems;
+    void ControlStage(int Stage);
+    void ControlTick(int Stage,int Frames);
+    bool ControlAudit(int Stage) const;
+    int TestShots=0,TestThrows=0;
+    bool TestFan=false;
+    float TestEyeHeight=0,TestLowest=0,TestJolt=0,TestLastEye=0;
+    void RigStage(int Stage);
+    void RigTick(int Stage,int Frames);
+    bool RigAudit(int Stage) const;
     void Audit(int Stage);
     void InitAudio();
+    void RenderPcm(float Dt,int16* Pcm,int Need);
+#if WITH_EDITOR
+    void ReelTick();
+    TArray<uint8> ReelPcm;
+#endif
     void AudioTick(float Dt);
     UPROPERTY(Transient) TObjectPtr<USoundWaveProcedural> Ambience;
     UPROPERTY(Transient) TObjectPtr<UAudioComponent> Voice;
@@ -155,9 +204,5 @@ private:
     float BirdPitch=2500, BirdPhase=0, WaterLow=0, AudioLevel=0, StepLevel=0;
     bool bLeftFoot=false;
 };
-
-
-
-
 
 

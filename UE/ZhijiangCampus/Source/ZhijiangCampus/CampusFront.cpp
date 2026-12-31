@@ -1,4 +1,5 @@
 #include "CampusFront.h"
+#include "DreamGear.h"
 #include "CampusGuide.h"
 #include "CampusHud.h"
 #include "CampusPlaces.h"
@@ -16,6 +17,12 @@ void ACampusGuide::SetPage(ECampusPage Next)
     bAlbumFromSettings=(Next==ECampusPage::Album && Old==ECampusPage::Guide);
     if(bAlbumFromSettings)SavedGuideChoice=Choice;
     if((Old==ECampusPage::Walk||Old==ECampusPage::Cover) && Old!=Next) Previous=Old;
+    if(Walker->Gear)
+    {
+        if(Next!=ECampusPage::Walk&&Walker->Gear->Active()) Walker->Gear->Suspend(Next==ECampusPage::Cover);
+        if(Next==ECampusPage::Walk&&!bFree&&!Walker->Gear->Active())Walker->Gear->Resume();
+        if(Next==ECampusPage::Cover&&Walker->Gear->Selected)Walker->Gear->Select(0,true);
+    }
     Page=Next;
     PageTime=FocusAge=DialogAge=0;
     if(Page==ECampusPage::Cover&&Old!=Page)PageTime=.5f;
@@ -24,7 +31,7 @@ void ACampusGuide::SetPage(ECampusPage Next)
     bPointer=bHasMouse=false;
     Choice=(Page==ECampusPage::Cover)?HomeChoice:BackToSettings?SavedGuideChoice:0;
     Walker->Halt();
-    bShowMouseCursor=Page!=ECampusPage::Walk && Page!=ECampusPage::Film && !bIsTest;
+    bShowMouseCursor=Page!=ECampusPage::Walk && Page!=ECampusPage::Film && Page!=ECampusPage::Storm && !bIsTest;
     if(bShowMouseCursor)
     {
         FInputModeGameAndUI Mode;
@@ -33,7 +40,7 @@ void ACampusGuide::SetPage(ECampusPage Next)
         SetInputMode(Mode);
     }
     else SetInputMode(FInputModeGameOnly());
-    const bool Menu=Page!=ECampusPage::Walk&&Page!=ECampusPage::Film;
+    const bool Menu=Page==ECampusPage::Cover||Page==ECampusPage::Album||Page==ECampusPage::Guide;
     SetMenuRendering(Menu);
     if(auto* Hud=Cast<ACampusHud>(GetHUD()))Hud->Hovered=INDEX_NONE;
     if(Page==ECampusPage::Cover)
@@ -94,6 +101,7 @@ void ACampusGuide::OpenEntry(int Index)
     switch(Entries[Index].Route)
     {
         case ERoute::Tour: Visit(LastStop);break;
+        case ERoute::Storm:BeginStorm();break;
         case ERoute::Reserved:OpenDialog(EDialog::ComingSoon);break;
         case ERoute::Options:SetPage(ECampusPage::Guide);break;
     }
@@ -266,4 +274,3 @@ void ACampusGuide::MenuInput()
         }
     }
 }
-
