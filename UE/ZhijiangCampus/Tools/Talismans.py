@@ -1,10 +1,10 @@
-"""Four hand-inscribed charms. Ink follows the curved paper, in centimetres."""
+"""Hand-inscribed charms. Ink follows the curved paper, in centimetres."""
 from math import sin,cos,pi,tau
 import random
 import numpy as np
 from PropSurface import strip,cord,sweep,smooth_path,unit
 
-# Brush runs (x, y, pressure) on a 10 by 10 grid. Seal forms of 御/疾/跃/隐.
+# Brush runs (x, y, pressure) on a 10 by 10 grid. Seal forms of 御/疾/跃/穿/隐.
 GLYPHS=(
     [[(2.61,.3,1.05),(1.7,1.39,.98),(.03,2.59,.08)],
      [(2.72,2.51,1.3),(1.81,3.92,.7),(-.14,5.96,.19)],
@@ -30,6 +30,15 @@ GLYPHS=(
      [(4.32,4.76,.41),(6.63,4.11,.71),(9.84,3.76,1.05)],
      [(6.59,1.39,.69),(6.09,6.54,1.09),(3.31,9.86,.021)],
      [(6.84,4.42,.27),(8.13,7.4,1.198),(10.37,9.29,.03)]],
+    [[(4.27,-.07,.41),(5.25,.91,1.27)],
+     [(.94,1.1,.19),(.48,2.87,1.06)],
+     [(.92,1.75,.49),(5.51,1.53,.66),(9.43,1.38,1.04),(8.62,2.37,.09)],
+     [(3.69,2.13,.92),(2.78,3.03,.70),(1.53,3.7,.07)],
+     [(6.11,2.07,.25),(7.08,2.54,.72),(8.27,3.53,1.16)],
+     [(1.38,4.47,.57),(4.52,4.21,.79),(8.79,3.9,.97)],
+     [(3.12,4.65,.61),(2.04,6.31,.93),(4.95,6.02,.66),(9.37,5.69,.97)],
+     [(6.6,4.14,.89),(6.68,7.02,.64),(6.42,9.77,1.13),(4.69,9.03,.07)],
+     [(5.91,6.31,.71),(3.72,7.96,.81),(.69,9.24,.06)]],
     [[(.73,.98,.62),(.67,5.36,.92),(.46,10,.21)],
      [(.49,1.14,.36),(3.11,.63,1.05),(1.83,3.28,.54),(2.94,5.46,.78),(1.54,6.12,.12)],
      [(5.72,0,1.09),(4.92,1.19,.88),(3.34,2.69,.05)],
@@ -42,15 +51,15 @@ GLYPHS=(
 )
 
 def build(g):
-    for idx,name in enumerate(('Ward','Swift','Vault','Veil')):
+    for idx,name in enumerate(('Ward','Swift','Vault','Veil','Cloak')):
         rng=random.Random(37282+idx)
         g.start(name)
-        glint=('62ede4','ffbc54','b8f76e','db9aff')[idx]
-        jade=('19716e','ae5224','3e6541','503364')[idx]
-        ink=('47241c','692118','422519','421f26')[idx]
-        vermilion='952816'
-        foil='d09949'
-        base=('efcd80','efb958','decf85','ebcb96')[idx]
+        glint=('62ede4','ffbc54','b8f76e','db9aff','71ffcf')[idx]
+        jade=('19716e','ae5224','3e6541','503364','167466')[idx]
+        ink=('47241c','692118','422519','421f26','112b36')[idx]
+        vermilion='952816' if name!='Cloak' else '285952'
+        foil='d09949' if name!='Cloak' else 'c2dacc'
+        base=('efcd80','efb958','decf85','ebcb96','afdccc')[idx]
         # A pinched lower corner, two fold lines and a loose rolled top edge.
         def pos(y,z,h=0.):
             a=.19*sin(z*.62)+.028*y*y+.005*z*y-.201*cos(y*.78)*sin(z*.35)

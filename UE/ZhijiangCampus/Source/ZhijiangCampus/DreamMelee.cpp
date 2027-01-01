@@ -23,9 +23,9 @@ namespace
         // optical axis. The leading edge of the blade travels diagonally.
         switch(Slot)
         {
-            case Broom: return Heavy?FStrike{177.,19.,33.,-6.,.786f}:FStrike{151.,16.,19.,1.,0};
-            case Racket:return Heavy?FStrike{146.,12.,6.,23.,.582f}:FStrike{125.,10.,13.,5.,0};
-            default:    return Heavy?FStrike{198.,8.,11.,23.,1.026f}:FStrike{168.,6.,17.,9.,0};
+            case Broom: return Heavy?FStrike{177.,19.,52.,-6.,.786f}:FStrike{151.,16.,36.,1.,0};
+            case Racket:return Heavy?FStrike{146.,12.,17.,38.,.582f}:FStrike{125.,10.,32.,9.,0};
+            default:    return Heavy?FStrike{198.,8.,18.,42.,1.026f}:FStrike{168.,6.,36.,18.,0};
         }
     }
     struct FGripPose
@@ -71,7 +71,9 @@ void UDreamGear::TickMelee(float Dt,bool Cancel)
 void UDreamGear::PoseMelee(FVector& Home,FRotator& Orient) const
 {
     const bool Blade=Selected==Sword,Net=Selected==Racket;
-    const FGripPose Rest{FVector(39.6,14.1,-10.8),FRotator(Blade?-58.:Net?-60.:-64.,-12.,Blade?19.:Net?22.:21.)};
+    const FGripPose Rest=Blade?FGripPose{{43.8,13.3,-8.6},{-64.,-13.,11.}}:
+        Net?FGripPose{{40.5,14.1,-11.3},{-56.,-16.,16.}}:
+            FGripPose{{41.7,16.1,-11.8},{-62.,-19.,13.}};
     Home=Rest.Position;Orient=Rest.Rotation;
     if(MeleeSwing<=0||SwingLength<=0)return;
     FGripPose Load,StrikePose,Finish;
@@ -79,14 +81,14 @@ void UDreamGear::PoseMelee(FVector& Home,FRotator& Orient) const
     {
         // A two-height lateral sweep, with a long, low recovery on the heavy.
         Load=bHeavy?FGripPose{{30.8,17.6,-12.3},{-78.,15.,23.}}:FGripPose{{35.2,17.,-8.3},{-69.,6.,21.}};
-        StrikePose=bHeavy?FGripPose{{49.,2.6,-6.9},{-84.,-6.,4.}}:FGripPose{{44.5,4.2,-6.8},{-84.,-9.,5.}};
+        StrikePose=bHeavy?FGripPose{{48.,11.6,-13.5},{-81.,-13.,5.}}:FGripPose{{44.5,10.2,-12.4},{-80.,-15.,7.}};
         Finish=bHeavy?FGripPose{{32.6,-12.7,-4.3},{-71.,-46.,-19.}}:FGripPose{{37.,-6.9,-8.1},{-82.,-28.,-16.}};
     }
     else if(Net)
     {
         // A short forehand flick versus a steep overhand smash.
         Load=bHeavy?FGripPose{{31.7,13.7,5.3},{-34.,-6.,35.}}:FGripPose{{35.9,15.4,-3.8},{-53.,9.,24.}};
-        StrikePose=bHeavy?FGripPose{{46.4,3.7,-2.1},{-87.,-7.,2.}}:FGripPose{{44.7,4.3,-4.8},{-85.,-12.,7.}};
+        StrikePose=bHeavy?FGripPose{{46.4,11.6,-13.1},{-74.,-17.,5.}}:FGripPose{{44.7,10.4,-12.5},{-75.,-19.,6.}};
         Finish=bHeavy?FGripPose{{36.9,-3.1,-12.8},{-115.,-15.,-16.}}:FGripPose{{36.7,-4.7,-9.3},{-99.,-24.,-13.}};
     }
     else
@@ -94,9 +96,15 @@ void UDreamGear::PoseMelee(FVector& Home,FRotator& Orient) const
         // Diagonal cut versus an overhead cleave. Lead the handle into the
         // target, then let the blade carry the wrist across the body.
         Load=bHeavy?FGripPose{{32.9,11.2,6.1},{-28.,-1.,22.}}:FGripPose{{33.,16.2,-3.5},{-51.,3.,23.}};
-        StrikePose=bHeavy?FGripPose{{50.,2.,-2.1},{-87.,-8.,6.}}:FGripPose{{46.2,3.7,-4.9},{-86.,-10.,7.}};
+        StrikePose=bHeavy?FGripPose{{48.,12.,-14.1},{-77.,-16.,6.}}:FGripPose{{45.,10.7,-13.4},{-77.,-18.,8.}};
         Finish=bHeavy?FGripPose{{35.2,-7.8,-12.1},{-115.,-19.,-12.}}:FGripPose{{36.9,-9.2,-10.8},{-101.,-30.,-18.}};
     }
+    // Draw the elbow back before unwinding the wrist, then follow through across the body.
+    const double Width=bHeavy?1.:.69;
+    Load.Position+=FVector(-2.7,5.9,Net?2.8:1.8)*Width;
+    Load.Rotation+=FRotator(Blade?9.:1.,Net?14.:28.,6.)*Width;
+    Finish.Position+=FVector(1.7,-6.2,Net?-2.3:-.6)*Width;
+    Finish.Rotation+=FRotator(bHeavy&&Selected!=Broom?-15.:0.,-21.,-5.)*Width;
     const double T=FMath::Clamp(1.-MeleeSwing/SwingLength,0.,1.);
     const double HalfStroke=bHeavy?.167:.195,Begin=ImpactPhase()-HalfStroke,End=ImpactPhase()+HalfStroke;
     FGripPose Pose;
@@ -121,6 +129,9 @@ void UDreamGear::PoseMelee(FVector& Home,FRotator& Orient) const
         Pose.Position+=FVector(-4.,.5,-5.1)*Dip;
         Pose.Rotation+=FRotator(-7.4,1.,6.2)*Dip;
     }
+    const double Wind=FMath::Sin(2.*PI*T)*FMath::Sin(PI*T);
+    Pose.Position+=FVector(0,2.3,1.2)*(Wind*Width);
+    Pose.Rotation.Roll+=6.7*Wind*Width;
     Home=Pose.Position;Orient=Pose.Rotation;
 }
 
@@ -132,7 +143,8 @@ void UDreamGear::MeleeHit()
     const FQuat AimAxis=OpticalAxis();
     const FCollisionQueryParams Query(SCENE_QUERY_STAT(DreamMelee),false,Carrier);
     FHitResult WorldHit;
-    const int Steps=bHeavy?5:4;
+    const int Steps=FMath::Clamp(FMath::CeilToInt(Profile.Reach*FMath::DegreesToRadians(
+        FMath::Sqrt(Profile.Side*Profile.Side+Profile.Vertical*Profile.Vertical))/(1.8*Profile.Radius)),4,13);
     double Best=DBL_MAX;
     FVector TargetPoint=FVector::ZeroVector,TargetNormal=FVector::ZeroVector;
     if(Target){++Shots;LastPoints=0;HitFlash=0;LastResult=.64f;}
@@ -178,12 +190,28 @@ void UDreamGear::MeleeHit()
     }
     HitStop=bHeavy?.058f:.025f;
     const float PunchScale=bHeavy?1.72f:1.f;
+    // Leave a short-lived scrape where the edge travels through a surface.
+    // The tangent spread sells a broad swing and gives walls a visible slash
+    // instead of only a generic puff of dust.
+    if(Normal.SizeSquared()>.1f)
+    {
+        if(Best!=DBL_MAX)
+            Pop(FDreamDebris::TargetHole,Point,Target->GetComponentTransform().InverseTransformPosition(Point),
+                15.f,Selected,FMath::Clamp(float((18.4-Best)/15.),.14f,bHeavy?1.f:.68f));
+        else
+            Pop(FDreamDebris::Slash,Point+Normal*.13f,Normal,15.f,Selected,
+                (Selected==Sword?1.08f:.76f)*(bHeavy?1.35f:.87f),&WorldHit);
+    }
     Pop(FDreamDebris::Vapour,Point+Normal*2.,Normal*16.+FVector(0,0,17),.29f,Empty,
         (Selected==Broom?10.4f:5.2f)*PunchScale);
     if(Selected==Sword)
         for(int I=0;I<(bHeavy?10:4);++I)
             Pop(FDreamDebris::Shard,Point+Normal,(Normal+FxStream.VRand())*FxStream.FRandRange(70,153)*PunchScale,
                 .186f,Reed,.54f*PunchScale);
+    else if(bHeavy)
+        for(int I=0;I<5;I++)
+            Pop(FDreamDebris::Shard,Point+Normal,(Normal+FxStream.VRand()*.82f)*FxStream.FRandRange(54,126),
+                .16f,Reed,.42f*PunchScale);
     if(Selected==Sword)Play(11,bHeavy?.76f:.48f);
     if(Selected!=Sword||bHeavy)Play(15,bHeavy?.97f:.62f);
     Impulse.X+=Item(Selected).Kick*12.f*PunchScale;

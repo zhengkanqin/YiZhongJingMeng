@@ -162,7 +162,7 @@ function fieldInk(){
     const add=s=>content.push(s);
     const path=(d,w=0,alpha=1)=>add('<path d="'+d+'" stroke-linejoin="round" stroke-linecap="round" '+(w?'fill="none" stroke="white" stroke-width="'+w+'"':'fill="white"')+' opacity="'+alpha+'"/>');
     // The icon masks share a baseline and preserve negative space at quick-bar scale.
-    for(let id=0;id<14;id++){
+    for(let id=0;id<16;id++){
         add('<g transform="translate('+((id%4)*256)+' '+(Math.floor(id/4)*128)+')">');
         if(id===0){
             path('M127 114Q124 76 101 74Q70 68 72 41Q72 33 88 31Q99 14 115 20L127 43L131 19Q144 9 151 23Q170 17 174 34Q199 36 181 58Q169 74 152 72Q127 82 131 112Z');
@@ -191,7 +191,7 @@ function fieldInk(){
             path(['M128 33L151 43Q150 78 128 92Q106 81 105 43ZM128 40V81M111 57H145',
                 'M104 52L147 41L119 62L151 58L114 88M99 69L108 67',
                 'M108 63L128 40L148 63M128 48V91M111 82L110 91H146V82',
-                'M99 64Q128 23 157 64Q128 105 99 64M144 33L113 94'][id-7],5.6);
+                'M111 42V87M144 42V87M96 64H159M147 52L159 64L147 76'][id-7],5.6);
         }else if(id===11){
             path('M28 95L165 48',8);
             path('M161 40Q189 39 215 13L235 60L205 57L211 64L166 61Z');
@@ -203,9 +203,19 @@ function fieldInk(){
             for(let i=-3;i<=3;i++){let dy=25*Math.sqrt(1-i*i/16);path('M'+(178+9*i)+' '+(64-dy)+'v'+2*dy,1.9);}
             for(let i=-2;i<=2;i++){let dx=37*Math.sqrt(1-i*i/9);path('M'+(178-dx)+' '+(64+8*i)+'h'+2*dx,1.9);}
             add('</g>');
-        }else{
+        }else if(id===13){
             path('M25 100L77 79M66 65L80 97',9);
             path('M77 72L215 19L243 17L220 32L82 85Z');
+        }else if(id===14){
+            path('M128 8L176 64L128 120L80 64Z',3.5);
+            path('M99 64Q128 28 157 64Q128 100 99 64M148 37L108 91',5.6);
+            path('M118 62Q121 51 132 55M124 73Q137 76 138 64',4.2);
+        }else{
+            add('<g transform="rotate(22 128 64)">');
+            path('M103 23H123Q138 23 138 38L138 60H99L95 52V32ZM100 64H136V98H100ZM97 102H139V111H97Z');
+            path('M138 28H148V55H138ZM151 22H159V61H151Z');
+            path('M171 33L195 24M171 42H201M171 51L195 60',5);
+            add('</g>');
         }
         add('</g>');
     }

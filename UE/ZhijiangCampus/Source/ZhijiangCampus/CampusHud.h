@@ -48,10 +48,13 @@ private:
     void Cover();
     void Book();
     void Guide();
+    void BindingPanel();
     void GearPanel();
+    void Scope(float Aim);
     void GearList();
     void GearIcon(int Slot,float X,float Y,float Scale,FLinearColor Color);
     void Walk();
+    void InteractKey(float X,float Y);
     void MiniMap();
     void LargeMap();
     void PlayerArrow(float X,float Y,float Scale);

@@ -8,6 +8,15 @@ class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UTexture2D;
 
+// The input handler and HUD use the same ordered, read-only selection.
+struct FCampusInteraction
+{
+    enum EKind : uint8 { None, Door, Light, Desk, Fan, Board };
+    EKind Kind=None;
+    FVector Anchor=FVector::ZeroVector;
+    int Index=INDEX_NONE;
+};
+
 // All positions and dimensions are world-space centimetres. The threshold is
 // on the finished floor, the normal points from the corridor into the room.
 UCLASS(Transient)
@@ -18,7 +27,8 @@ public:
     void Initialize(ACampusWalker* Walker,bool bLit);
     void Clear();
     void Update(float Dt);
-    bool Use(ACampusWalker* Walker);
+    FCampusInteraction FindUse(ACampusWalker* Walker) const;
+    void Use(const FCampusInteraction& Target);
     void SetLights(bool bOn);
     void BindLight(UMaterialInstanceDynamic* Material);
     bool LitAt(FVector P) const;

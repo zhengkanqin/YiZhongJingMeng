@@ -473,6 +473,7 @@ FChunk ReadMesh(FInput& IO,const TArray<UMaterial*>& Materials,bool LoadOnly,con
     auto& S=Source.BuildSettings;
     S.bRecomputeNormals=false;S.bRecomputeTangents=false;S.bUseMikkTSpace=false;
     S.bRemoveDegenerates=true;S.bGenerateLightmapUVs=false;S.bUseFullPrecisionUVs=true;
+    S.bUseHighPrecisionTangentBasis=bProp&&C.Visual==6;
     S.bGenerateDistanceFieldAsIfTwoSided=false;
     const bool Detail=C.Visual==2||C.Visual==5||C.Visual==6||C.Visual==7||C.Visual==9;
     S.DistanceFieldResolutionScale=(Detail||C.Visual==4||C.Name==TEXT("Ground")||C.Name==TEXT("Perimeter"))?0.f:1.f;

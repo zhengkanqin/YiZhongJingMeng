@@ -10,7 +10,8 @@ def maps(name):
     if name not in ('Parker','Oxide','Grip','Glove','Ripstop','Bamboo','Paper','SilkSteel','Talisman'):
         return ()
     rng=np.random.default_rng(1172+sum(ord(c)*(j+1) for j,c in enumerate(name)))
-    n=512
+    metal=name in ('Parker','Oxide','SilkSteel')
+    n=1024 if metal else 512
     v,u=np.mgrid[:n,:n]/n
     def noise(x,y):
         field=rng.standard_normal((y,x))
@@ -24,28 +25,28 @@ def maps(name):
     fine=noise(318,318)
     fleck=noise(134,117)
     broad=noise(7,8)+.57*noise(23,19)+.32*noise(41,42)
-    if name in ('Parker','Oxide','SilkSteel'):
+    if metal:
         satin=name=='SilkSteel'
         parker=name=='Parker'
-        horizontal=noise(6,287)
+        horizontal=noise(6,654)+.5*noise(24,396)
         polish=noise(17,73)
         cut=np.zeros((n,n))
-        for j in range(135 if not satin else 72):
+        for j in range(185 if not satin else 98):
             # Short intersecting hairline marks, random orientations, periodic in both axes.
-            length=rng.uniform(8,87)
+            length=rng.uniform(15,162)
             angle=rng.normal(.1,.19 if j%4 else .89)
             q=np.linspace(-.5,.5,int(length*2))
             x=np.rint(rng.uniform(0,n)+q*length*np.cos(angle)).astype(int)%n
             y=np.rint(rng.uniform(0,n)+q*length*np.sin(angle)).astype(int)%n
             cut[y,x]=np.maximum(cut[y,x],rng.uniform(.38,.97)*(1.-4*q*q))
-        scar=cut+.29*np.roll(cut,1,0)+.23*np.roll(cut,-1,0)
+        scar=cut+.55*np.roll(cut,1,0)+.42*np.roll(cut,-1,0)
         rub=np.clip((.64*polish+.53*fine+broad*.62-1.51)*1.86,0,1)
-        tooth=.07*horizontal+.067*fine+.048*fleck+.033*polish
-        h=tooth*(.41 if satin else 1 if parker else 1.19)-.23*scar-.048*rub
-        l=.56+tooth+.054*broad+.35*scar+.14*rub
-        r=(.23 if satin else .416 if parker else .553)+.044*broad+.079*polish+.053*fine-.124*rub-.18*scar
-        w=.65*scar+.16*rub
-        strength=.89
+        tooth=.065*horizontal+.032*fine+.023*fleck+.023*polish
+        h=tooth*(.35 if satin else .53 if parker else .91)-.31*scar-.026*rub
+        l=.54+tooth+.028*broad+.38*scar+.085*rub
+        r=(.172 if satin else .227 if parker else .389)+.027*broad+.04*polish+.027*fine-.066*rub-.137*scar
+        w=.87*scar+.083*rub
+        strength=.65
     elif name=='Bamboo':
         cut=u*33+.46*noise(10,2)+.43*np.sin(tau*v*2)
         fibers=.65*noise(192,8)+.35*noise(310,6)

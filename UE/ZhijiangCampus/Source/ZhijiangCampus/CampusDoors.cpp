@@ -246,11 +246,12 @@ bool UCampusDoors::Obstructed(const FEntry& D,float Phase) const
     return false;
 }
 
-bool UCampusDoors::Use(ACampusWalker* Walker)
+FCampusInteraction UCampusDoors::FindUse(ACampusWalker* Walker) const
 {
-    if(!Walker||!Fixtures)return false;
+    FCampusInteraction Pick;
+    if(!Walker||!Fixtures)return Pick;
     const FVector Eye=Walker->Lens->GetComponentLocation(),Aim=Walker->GetControlRotation().Vector();
-    int Pick=INDEX_NONE;double Best=1.e9;
+    double Best=DBL_MAX;
     auto Consider=[&](const FVector& P,int I,bool Light,double Radius)
     {
         const FVector V=P-Eye;
@@ -258,12 +259,14 @@ bool UCampusDoors::Use(ACampusWalker* Walker)
         if(Distance>(Light?193.:222.)||Along<0.28*Distance)return;
         const double Miss=(V-Aim*Along).Length();
         if(Miss>Radius)return;
+        const double Score=Miss+(Light?-20.:0.)+.075*Distance;
+        if(Score>=Best)return;
         FCollisionQueryParams Query(SCENE_QUERY_STAT(InteractDoor),false,Walker);
         FHitResult Hit;
         if(!Light)Query.AddIgnoredActor(Fixtures);
         if(Walker->GetWorld()->LineTraceSingleByChannel(Hit,Eye,P,ECC_Visibility,Query)&&Hit.Distance+4.<Distance)return;
-        const double Score=Miss+(Light?-20.:0.)+.075*Distance;
-        if(Score<Best){Best=Score;Pick=I;bLastLight=Light;}
+        Best=Score;
+        Pick={Light?FCampusInteraction::Light:FCampusInteraction::Door,P,I};
     };
     for(int I=0;I<Entries.Num();I++)
     {
@@ -271,7 +274,8 @@ bool UCampusDoors::Use(ACampusWalker* Walker)
         if(FMath::Abs(Eye.Z-D.Base.Z-123.)>146.||FVector::DistSquared2D(Eye,D.Base)>FMath::Square(390.))continue;
         if((Eye-D.Base).Dot(D.Normal)>0.)Consider(D.Switch+D.Normal*5.,I,true,31.);
         const double H=FMath::Clamp(Eye.Z-D.Base.Z,63.,181.);
-        Consider(D.Base+FVector(0,0,H),I,false,73.);
+        const FVector ThresholdPoint=D.Base+FVector(0,0,H);
+        Consider(ThresholdPoint,I,false,73.);
         for(int J=0;J<LeafCount(D.Model);++J)
         {
             const FTransform Pose=Leaf(D,J,D.Phase);
@@ -279,8 +283,31 @@ bool UCampusDoors::Use(ACampusWalker* Walker)
             Consider(Pose.TransformPosition(FVector(45.,0,H)),I,false,55.);
         }
     }
-    if(Pick<0)return false;
-    FEntry& D=Entries[Pick];
+    if(Pick.Kind==FCampusInteraction::Door)
+    {
+        // Aiming through the threshold still closes an open door. Keep the
+        // marker on a moving leaf whenever one of the stiles is in view.
+        const auto& D=Entries[Pick.Index];
+        const double H=FMath::Clamp(Eye.Z-D.Base.Z,63.,181.);
+        if(Pick.Anchor.Equals(D.Base+FVector(0,0,H),.01))
+        {
+            double Alignment=FMath::Cos(FMath::DegreesToRadians(Walker->Lens->FieldOfView*.46));
+            for(int J=0;J<LeafCount(D.Model);++J)
+            {
+                const FVector Stile=Leaf(D,J,D.Phase).TransformPosition(FVector(84.,0,137.));
+                const double Score=(Stile-Eye).GetSafeNormal().Dot(Aim);
+                if(Score>Alignment){Alignment=Score;Pick.Anchor=Stile;}
+            }
+        }
+    }
+    return Pick;
+}
+
+void UCampusDoors::Use(const FCampusInteraction& Target)
+{
+    if(!Entries.IsValidIndex(Target.Index))return;
+    FEntry& D=Entries[Target.Index];
+    bLastLight=Target.Kind==FCampusInteraction::Light;
     if(bLastLight)
     {
         auto& C=Circuits[D.Circuit];
@@ -290,9 +317,8 @@ bool UCampusDoors::Use(ACampusWalker* Walker)
     else
     {
         D.bOpen=!D.bOpen;
-        Moving.AddUnique(Pick);
+        Moving.AddUnique(Target.Index);
     }
-    return true;
 }
 
 void UCampusDoors::Update(float Dt)

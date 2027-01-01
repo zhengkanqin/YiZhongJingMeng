@@ -32,6 +32,7 @@ private:
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Horizon;
     UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> Figure;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Lenses;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Eyes;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Glare;
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Windows;
     UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> Wet;

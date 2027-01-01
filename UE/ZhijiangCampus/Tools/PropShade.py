@@ -10,7 +10,7 @@ def near_shade(parts,step=.16,rays=42):
     keep=[]
     for part in parts:
         for mat,chunks in part.items():
-            if mat in ('Parker','Glove','Ripstop','Grip','Oxide','Cloth'):
+            if mat in ('Parker','Glove','Ripstop','Grip','Oxide','Cloth','SilkSteel'):
                 keep.extend(chunks)
     if not keep:return
     base=np.concatenate([a[:,:6] for a,i in keep])
@@ -68,7 +68,7 @@ def bake(models,selected):
         ('RifleGlove','RifleThumb','RifleIndex'),('FrontGlove',),
         ('LoadPistol',),('LoadRifle',),('CastGlove',),('ReleaseGlove',),('CharmGlove',),
         ('SleeveL',),('SleeveR',),('KiteMag',),('RookMag',),('DuskMag',),('ReedMag',),('Mist',),('Pulse',),
-        ('MeleeGlove',),('ExamGlove','Pen')]
+        ('Torch',),('MeleeGlove',),('ExamGlove','Pen')]
     for group in groups:
         if any(x in selected for x in group):
             small='Glove' in group[0] or group[0].startswith('Load')

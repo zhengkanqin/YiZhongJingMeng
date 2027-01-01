@@ -44,8 +44,8 @@ FVector UDreamGear::MuzzlePosition() const
 {
     switch(Selected)
     {
-        case Kite:return FVector(13.99,0,.515);
-        case Rook:return FVector(17.53,0,.515);
+        case Kite:return FVector(15.2,0,.515);
+        case Rook:return FVector(19.4,0,.515);
         case Reed:return FVector(45.23,0,.24);
         case Dusk:return FVector(64.39,0,.24);
         default:return FVector::ZeroVector;
@@ -112,7 +112,8 @@ void UDreamGear::MoveCamera(float Dt,FVector2D Look,float Right,bool Sprint,bool
     const FVector Velocity=Carrier->GetVelocity();
     const bool Land=Move->IsMovingOnGround();
     const float Pace=FMath::Min(2.45f,float(Velocity.Size2D()/315.));
-    if(Land&&LastUp<-216.f)Landing=FMath::Min(4.22f,-LastUp*.0051f);
+    if(Land&&LastUp<-216.f)Landing=ProtectsLanding()?.4f:FMath::Min(4.22f,-LastUp*.0051f);
+    if(Land)bVaultFlight=false;
     LastUp=float(Velocity.Z);
     Landing=FMath::Lerp(Landing,0.f,Damp(Dt,9.75f));
     Stance=FMath::Lerp(Stance,Crouched?1.f:0.f,Damp(Dt,12.8f));
@@ -241,9 +242,16 @@ void UDreamGear::PoseHands(float Phase,bool Long)
         Parts[Piece]->SetVisibility(!Released);
         Arm(true,FVector(-6.573,4.45,-4.895),FTransform::Identity,bHighToss?21.f:13.f);
     }
-    else if(Melee(Selected))
+    else if(Melee(Selected)||Selected==Torch)
     {
-        Arm(true,FVector(-6.78,3.85,-5.98),FTransform::Identity,12.4f);
+        // A cached grip can have been hidden on a previous draw. Keep cloak
+        // visibility separate and place the cuff at the mesh's palm anchor.
+        if(!Parts[Grip]->IsVisible())Parts[Grip]->SetVisibility(true);
+        if(!Parts[SleeveRight]->IsVisible())Parts[SleeveRight]->SetVisibility(true);
+        if(Parts[Grip]->bHiddenInGame!=IsInvisible()||Parts[SleeveRight]->bHiddenInGame!=IsInvisible())
+            RefreshViewVisibility();
+        const FVector Wrist=FVector(-6.78,3.85,-5.98);
+        Arm(true,Wrist,FTransform::Identity,Selected==Broom?14.4f:Selected==Sword?12.8f:11.6f);
     }
     else
     {
@@ -305,12 +313,22 @@ void UDreamGear::Position(float Dt)
     const float Toss=Thrown>0?Ramp(Release,0,.126f,.161f,.655f):0;
     const float Wind=Blend(Thrown>0?CastPower:Recovery,0,.584f);
     const float Return=Thrown>0?Blend(Release,.282f,.657f):0;
-    const float Lean=FMath::Max(Run*.845f,Wall)*(1.f-Aim)*(1.f-Tilt)*(1.f-Show);
+    const float Lean=FMath::Max(Run*(Melee(Selected)?.14f:.845f),Wall)*(1.f-Aim)*(1.f-Tilt)*(1.f-Show);
     const float ActionKick=Punch*(1.f-.76f*Aim);
     FVector Home=Long?FVector(32.42,11.51,-12.14):Paper?FVector(35.72,13.49,-10.31):
                        Weapon?FVector(43.97,11.94,-10.06):FVector(35.67,12.87,-8.72);
     FRotator Orient(Weapon?(Long?4.61:4.12):Paper?3.1:5.25,Weapon?(Long?-8.11:-8.87):-17.22,Paper?6.:Long?-3.41:-4.4);
+    if(Selected==Rook)
+    {
+        Home=FVector(40.5,13.1,-9.5);
+        Orient=FRotator(3.4,-13.5,-8.2);
+    }
     if(Melee(Selected))PoseMelee(Home,Orient);
+    if(Selected==Torch)
+    {
+        Home=FVector(34.8,13.6,-11.1);
+        Orient=FRotator(2.8,-6.9,-7.8);
+    }
     const FVector ToAim(Selected==Dusk?20.6:Long?24.7:40.44,0,-SightHeight());
     Home=FMath::Lerp(Home,ToAim,double(Aim));
     Orient*=1.f-Aim;

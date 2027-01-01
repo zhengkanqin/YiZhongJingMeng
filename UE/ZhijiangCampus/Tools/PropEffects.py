@@ -4,8 +4,63 @@ from math import sin,cos,pi,sqrt
 from PropSurface import sweep,strip
 import random
 
+def scars(g):
+    """Surface-local marks, with the X axis pointing out of the struck face."""
+    rng=random.Random(7342)
+    def fissure(y,z,heading,length,width,steps=7,depth=.028):
+        edge=[]
+        for i in range(steps+1):
+            r=width*(1-i/(steps+.15))**.65
+            dy,dz=cos(heading),sin(heading)
+            edge.append([(depth,y+dz*r,z-dy*r),(depth+.008,y-dz*r,z+dy*r)])
+            heading+=rng.uniform(-.58,.58)
+            y+=dy*length/steps
+            z+=dz*length/steps
+        strip(g,'Fracture','191717',edge,g.X)
+
+    g.start('Slash')
+    # Fine bright lip displaced from the shadow in a curved, tapering groove.
+    for j,shift in enumerate((0.,-.53,.78)):
+        edge=[];tone=[]
+        for i in range(23):
+            t=i/22.
+            y=(t-.5)*(29 if not j else 18)
+            z=shift-.0046*y*y+rng.uniform(-.092,.092)
+            r=(.41 if not j else .107)*sin(t*pi)**.55*rng.uniform(.66,1.23)+.002
+            edge.append([(.021,y,z-r),(.054,y,z+.31*r),(.102,y,z+r)])
+            tone.append([g.rgb('302723'),g.rgb('191714'),g.rgb('c5b399')*rng.uniform(.66,1.12)])
+        strip(g,'Fracture',tone,edge,g.X)
+    for i in range(7):
+        y=rng.uniform(-10,10)
+        fissure(y,-.0046*y*y,rng.choice((-1,1))*1.06,rng.uniform(.71,2.43),.094,4)
+
+    g.start('BlastScar')
+    # Soft perimeter underneath independent chipped rings and branching cracks.
+    g.quad('Soot','ffffff',[(0,-64,-64),(0,64,-64),(0,64,64),(0,-64,64)],g.X)
+    n=64
+    t=np.arange(n)*2*pi/n
+    profile=1.+.14*np.cos(3*t)+.08*np.sin(7*t)+np.array([rng.uniform(-.14,.14) for _ in t])
+    rows=[];cols=[]
+    for rad,x,tone in [(19,.02,'171514'),(15,.13,'26221e'),(12,.27,'141211'),(8,.19,'110e0c'),(.01,.08,'090909')]:
+        height=np.array([x*rng.uniform(.65,1.35) for _ in t])
+        rows.append(np.stack((height,rad*profile*np.cos(t),rad*profile*np.sin(t)),axis=1))
+        cols.append([g.rgb(tone)*rng.uniform(.39,1.42) for _ in range(n)])
+    strip(g,'Fracture',cols,rows,g.X,loop=True)
+    for j in range(19):
+        angle=rng.uniform(0,2*pi)
+        dy,dz=cos(angle),sin(angle)
+        length=rng.uniform(15,47)
+        fissure(11*dy,11*dz,angle,length,rng.uniform(.38,1.25),10,.15)
+        fissure(18*dy,18*dz,angle+rng.choice((-1,1))*.58,length*.49,.45,6,.12)
+    for j in range(56):
+        angle=rng.uniform(0.,2*pi)
+        r=rng.uniform(13.,42.)
+        g.oval((.034,r*cos(angle),r*sin(angle)),(.072,rng.uniform(.26,1.26),rng.uniform(.24,.92)),
+               rng.choice(('181712','322b26','51473d')),'Fracture',7,4)
+
 def build(g):
     rng=random.Random(36109)
+    scars(g)
     g.start('Spark')
     # Six corrugated flame shells fading along the barrel, spinning around the bore.
     for i in range(6):
@@ -47,12 +102,12 @@ def build(g):
     for x,w,col in ((.012,1.349,'393737'),(.096,1.0,'776d5b'),(.192,.73,'9a8a74'),(.171,.624,'241f1a'),(.095,.291,'100f0e'),(.11,.006,'0b0c0e')):
         v.append(np.stack([np.ones(n)*x,w*radius*np.cos(t),w*radius*np.sin(t)],axis=1))
         c.append([g.rgb(col)*rng.uniform(.63,1.33) for i in range(n)])
-    strip(g,'Oxide',c,v,g.X,loop=True)
+    strip(g,'Fracture',c,v,g.X,loop=True)
     for i in range(7):
         a=rng.random()*2*pi
         d=np.array((0,cos(a),sin(a)))
         sweep(g,[(*(g.X*.077+d*.96),.064,.062),(*(g.X*.066+d*1.283),.042,.038),
-               (*(g.X*.035+d*rng.uniform(1.47,2.269)),.005,.005)],'211914','Oxide',5,1)
+               (*(g.X*.035+d*rng.uniform(1.47,3.51)),.005,.005)],'211914','Fracture',5,1)
     g.start('Shell')
     g.oval(g.O,(1.,1.,1.),'ffffff','Aura',44,29)
     g.start('ShockRing')
@@ -86,6 +141,13 @@ def build(g):
 
 def shaders():
     return {
+        'Fracture':(0,'return Paint.rgb;',None,'return .92;',None,None),
+        'Soot':(3,None,None,None,'return float3(.004,.003,.002);',"""
+            float2 q=Coord*2.-1.;
+            float noise=frac(52.982*frac(dot(floor(q*81.),float2(.06711056,.00583715))));
+            float edge=length(q)+.061*sin(23.*q.x+sin(21.*q.y))+.092*cos(17.*q.y+sin(11.*q.x));
+            return (.58+.36*noise)*(1.-smoothstep(.16,.82,edge));
+            """),
         'Streak':(5,None,None,None,'return Paint.rgb*DyeColor*PowerVal*3.6;','return .849;'),
         'MuzzleFlame':(5,None,None,None,"""
             float d=abs(Coord.y-.5)*2.;

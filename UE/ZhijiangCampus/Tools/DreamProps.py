@@ -98,13 +98,30 @@ def box(p,size,c='353d42',m='Parker',b=.038,r=identity,edge=1.095):
                 for k in (-1,1):
                     s=vec((i,j,k))
                     f([s*(h-b+b*e) for e in identity],norm(s),edge)
-    surface(m,cc,vec(pts)@r.T+p,tt,vec(nn)@r.T)
+    uv=None
+    normals=vec(nn)
+    if m in ('Parker','Oxide','SilkSteel','Grip'):
+        # Project each plane independently so the back plate and the top
+        # of the slide both have full texel density. Brush along the part.
+        local=vec(pts)
+        major=np.argmax(np.abs(normals),axis=1)
+        u=np.where(major==0,local[:,1],local[:,0])
+        v=np.where(major==2,local[:,1],local[:,2])
+        uv=np.stack([u,v],axis=1)/(5.8 if m=='Grip' else 11.5)+p@a([[.031,.012],[.012,.067],[.025,-.107]])
+        if b>=.035 and m!='Grip':
+            # Roll specular highlights around bevels without rounding the flats.
+            rounded=np.sign(local)*np.maximum(np.abs(local)-(h-b),0.)/b
+            normals=.23*normals+.77*rounded
+            edge_mask=(np.sum(np.abs(vec(nn))>.01,axis=1)>1)[:,None]
+            cc=vec(cc)+edge_mask*vec((.028,.031,.034))
+    surface(m,cc,vec(pts)@r.T+p,tt,normals@r.T,uv)
 def tube(p,q,rad,c='31363a',m='Parker',n=16,r2=None,lip=.015,cap=True):
     p=vec(p);q=vec(q);d=q-p;le=np.linalg.norm(d)
     if le<1e-4:return
     if r2 is None:r2=rad
     B=basis(d)
-    t=np.arange(n)*TAU/n
+    unwrap=m in ('Parker','Oxide','SilkSteel','Grip') and rad>.18
+    t=np.arange(n+int(unwrap))*TAU/n
     side=np.column_stack((np.cos(t),np.sin(t)))@B[:,1:].T
     b=min(lip,rad*.45,r2*.45,le*.4)
     u=d/le
@@ -113,9 +130,15 @@ def tube(p,q,rad,c='31363a',m='Parker',n=16,r2=None,lip=.015,cap=True):
     for j in range(len(rows)-1):
         dx=prof[j+1][0]-prof[j][0];dr=prof[j+1][1]-prof[j][1]
         normal=side*dx-dr*u
-        surface(m,rgb(c)*(1.12 if dr and b else 1.),np.concatenate(rows[j:j+2]),grid(n,2,True),np.tile(normal,(2,1)))
+        uv=None
+        if unwrap:
+            pitch=5.8 if m=='Grip' else 11.5
+            distance=np.repeat([prof[j][0],prof[j+1][0]],len(t))
+            turns=max(1,round(pi*(rad+r2)/pitch))
+            uv=np.stack([distance/pitch,np.tile(t*turns/TAU,2)],axis=1)
+        surface(m,rgb(c)*(1.12 if dr and b else 1.),np.concatenate(rows[j:j+2]),grid(len(t),2,not unwrap),np.tile(normal,(2,1)),uv)
     if cap:
-        face(m,c,rows[0],-u);face(m,c,rows[-1],u)
+        face(m,c,rows[0][:n],-u);face(m,c,rows[-1][:n],u)
 def segment(p,q,w,d,c,m='Parker',b=.035):
     p,q=vec(p),vec(q)
     box((p+q)*.5,(np.linalg.norm(q-p),w,d),c,m,b,basis(q-p))
@@ -185,7 +208,7 @@ def hands():
 
 def pistol(id):
     compact=id==0
-    top='404851' if compact else 'a5a69d'
+    top='34465b' if compact else 'c5c9cf'
     bottom='2c3032' if compact else '4b3b2a'
     n=-4.18 if compact else -4.86
     f=12.88 if compact else 16.4
@@ -216,18 +239,30 @@ def pistol(id):
     hard.magazine(sys.modules[__name__],False,compact)
     # Upper housing, extractor, venting, sights, front brake.
     start('KiteSlide' if compact else 'RookSlide')
-    box(((n+f)/2,0,.27),(f-n,2*w,2.673),top,'Parker',.261)
-    box(((n+f)/2,0,1.455),(f-n-.35,2*w-.58,.608),top,'Parker',.18)
+    if compact:
+        box(((n+f)/2,0,.27),(f-n,2*w,2.673),top,'Parker',.261)
+        box(((n+f)/2,0,1.455),(f-n-.35,2*w-.58,.608),top,'Parker',.18)
+    else:
+        # Deep polished shoulders step down to the lightened front half.
+        box(((n+f)/2,0,.227),(f-n,2*w,2.51),top,'SilkSteel',.42)
+        box(((n+f)/2,0,1.363),(f-n-.41,2.26,.79),'969fa2','SilkSteel',.207)
+        for side in (-1,1):
+            box((.54,side*1.63,.18),(10.58,.27,1.82),'7d888c','SilkSteel',.132)
+            box((.47,side*1.775,-.502),(10.31,.047,.084),'d6ad65','Parker',.018)
+            for j in range(5):
+                box((7.33+1.39*j,side*1.665,.438),(.928,.112,.789),deep,'Oxide',.047,angle(0,-21))
+                box((7.33+1.39*j,side*1.724,.44),(.47,.046,.493),brass,'Parker',.015,angle(0,-21))
     box(((n+f)*.5,0,-.831),(f-n+.016,2*w+.024,.198),deep,'Oxide',.045)
     for s in (-1,1):
-        serrate(n+.92,.46,9,s,w,-.56,1.34,deep,.41 if compact else -.056)
+        serrate(n+.92,.46,9,s,w if compact else 1.766,-.43,1.073,deep,.41 if compact else -.056)
         serrate(f-3.46,.432,6,s,w,-.519,1.29,tin if not compact else '232931',.32 if compact else -.056)
         box((6.845,s*w,.114),(5.334,.074,.873),black if compact else '727578','Oxide',.035)
         emboss((4.565 if s==-1 else 8.955,s*(w+.043),-.072),'K-17' if compact else 'R-45',.172,'bcc1bc' if compact else '363939','Print',s)
-        box((n+1.367,s*.81,2.137),(1.438,.878,.849),black,'Oxide',.078)
-        tube((n+.62,s*.84,2.159),(n+.595,s*.84,2.159),.108,'9cd9a7','Glow',12,lip=.003)
-        for j in range(3):box((n+.62,s*(.52+.21*j),1.921),(.024,.11,.058),tin,'Parker',.007)
-        if not compact:
+        if compact:
+            box((n+1.367,s*.81,2.137),(1.438,.878,.849),black,'Oxide',.078)
+            tube((n+.62,s*.84,2.159),(n+.595,s*.84,2.159),.108,'9cd9a7','Glow',12,lip=.003)
+            for j in range(3):box((n+.62,s*(.52+.21*j),1.921),(.024,.11,.058),tin,'Parker',.007)
+        else:
             for j in range(6):box((f-7+j*.49,s*.634,1.76),(.287,.819,.06),black,'Oxide',.023,angle(15*s))
     # Rear plate inset with serrations and two fasteners.
     box((n-.046,0,.326),(.22,2.263,2.023),'292e32','Oxide',.11)
@@ -434,6 +469,8 @@ def orb(variant):
 def charms():
     import Talismans
     Talismans.build(sys.modules[__name__])
+    import PocketTorch
+    PocketTorch.build(sys.modules[__name__])
 
 def melee():
     import CloseProps
@@ -453,8 +490,24 @@ def extras():
         col=('efe1b7','eddfb7','313840','2d3541','396778','375e71','942e21','a23724','e7ae3a','efd566')[i]
         x=-.026-.049*i
         tube((x,0,0),(x-.046,0,0),r0,col,'Paper',60,lip=0)
-        ring((x-.05,0,0),r0-.027,.056,'393322' if i<2 or i>=8 else 'e7d596','Print',identity,56,6)
+        ink='393322' if i<2 or i>=8 else 'e7d596'
+        ring((x-.05,0,0),r0-.027,.056,ink,'Print',identity,56,6)
+        if i<9:
+            # The number follows the actual scoring band at the 45 degree marks.
+            for side in (-1,1):
+                d=side*(r0-.92)*.707107
+                emboss((x-.108,d-.22,d-.44),str(i+1),.44,ink,'Print',-1,angle(90))
     ring((0,0,0),18.68,.739,'6c5842','Parker',identity,56,8)
+    for radius,col in ((18.31,'c3a36b'),(19.03,'b49366')):
+        ring((-.644,0,0),radius,.098,col,'Parker',identity,72,6)
+    for j in range(48):
+        t=TAU*j/48
+        p=vec((-.737,18.681*cos(t),18.681*sin(t)))
+        if j%6==3:
+            tube(p,p-.133*X,.247,'bd9562','Parker',14,lip=.035)
+            box(p-.136*X,(.03,.319,.061),'393630','Grip',.009,rot(X,j*13))
+        else:
+            box(p,(.069,.478 if j%3==0 else .249,.093),'d8b478','Print',.012,rot(X,7.5*j))
     for j in range(4):
         t=j*pi*.5
         tube((-.632,2.36*cos(t),2.36*sin(t)),(-.632,17.83*cos(t),17.83*sin(t)),.073,'f8f3de','Print',6)
@@ -536,34 +589,66 @@ def mats():
         return DyeColor*haze*PowerVal;
     """
     return {
-        'Glove':(0,'return Paint.rgb*float3(.86,.88,.85)*(.31+1.12*Grain.r);','return .018;','return Grain.g;','return Paint.rgb*.082;',None),
-        'Ripstop':(0,'return Paint.rgb*(.24+1.32*Grain.r);',None,'return .21+.83*Grain.g;','return Paint.rgb*.089;',None),
-        'Parker':(0,'return Paint.rgb*(.32+1.37*Grain.r)+float3(.17,.18,.18)*Grain.b;',
-            'return .76+.19*Grain.b;','return clamp(Grain.g,.20,.59);','return float3(.16,.19,.21)*Paint.rgb*PowerVal;',None),
-        'Oxide':(0,'return Paint.rgb*(.34+1.11*Grain.r)*DyeColor+.041*Grain.b;','return .47;','return Grain.g;','return Paint.rgb*.089*PowerVal;',None),
-        'Grip':(0,'return Paint.rgb*(.20+1.27*Grain.r);','return .042;','return Grain.g;','return Paint.rgb*.092*PowerVal;',None),
+        'Glove':(0,'return Paint.rgb*float3(.86,.88,.85)*(.31+1.12*Grain.r);','return .018;','return Grain.g;',None,None),
+        'Ripstop':(0,'return Paint.rgb*(.24+1.32*Grain.r);',None,'return .21+.83*Grain.g;',None,None),
+        # Use the scene's lights and reflections only. Worn areas expose brighter steel.
+        'Parker':(0,'''float3 finish=Paint.rgb*(.56+.81*Grain.r);
+            return saturate(lerp(finish,float3(.54,.58,.61),Grain.b*.76));''',
+            'return .88+.11*Grain.b;','return clamp(Grain.g,.125,.41);',None,None),
+        'Oxide':(0,'return lerp(Paint.rgb*(.51+.86*Grain.r)*DyeColor,float3(.32,.34,.36),Grain.b*.54);',
+            'return .59+.38*Grain.b;','return clamp(Grain.g,.24,.62);',None,None),
+        'Grip':(0,'return Paint.rgb*(.24+1.24*Grain.r);','return .012;','return Grain.g;',None,None),
         'Cloth':(0,cloth+'return Paint.rgb*(.62+.434*thread);',None,cloth+'return .9-.117*thread;','return Paint.rgb*.14*PowerVal;',None),
         'Paper':(0,'return Paint.rgb*(.33+Grain.r)*DyeColor;',None,'return Grain.g;','return Paint.rgb*.108*PowerVal;',None),
         'Bamboo':(0,'return Paint.rgb*(.24+1.29*Grain.r);',None,'return Grain.g;','return Paint.rgb*.069;',None),
-        'SilkSteel':(0,'return Paint.rgb*(.39+1.13*Grain.r)+.073*Grain.b;','return .87;',
-            'return clamp(Grain.g,.14,.44);','return Paint.rgb*float3(.102,.148,.196);',None),
+        'SilkSteel':(0,'return saturate(Paint.rgb*(.66+.71*Grain.r)+.167*Grain.b);','return .97;',
+            'return clamp(Grain.g,.115,.31);',None,None),
         'Talisman':(0,'return Paint.rgb*(.21+1.28*Grain.r);',None,'return Grain.g;','return Paint.rgb*.105;',None),
         'ExamPage':(0,'return Grain.rgb*Paint.rgb*.40;',None,'return .917;','return Grain.rgb*Paint.rgb*.632*PowerVal;',None),
         'Print':(0,ink,'return .18;','return .44;','return Paint.rgb*.21*PowerVal;',None),
         'Glow':(1,None,None,None,'return Paint.rgb*DyeColor*(5.9*PowerVal);',None),
-        'Optic':(3,None,None,None,'return Paint.rgb*.24;','return .085;'),
+        'Optic':(3,None,None,None,'''float3 n=normalize(VNDir);
+            float3 v=normalize(EyeDir);
+            float3 r=reflect(-v,n);
+            float sky=smoothstep(-.14,.25,r.z);
+            float edge=pow(1.-saturate(abs(dot(n,v))),2.);
+            return lerp(Paint.rgb*.25,float3(.17,.37,.52),sky)+edge*float3(.26,.14,.31);''',
+            'return .074+.42*pow(1.-saturate(abs(dot(normalize(VNDir),normalize(EyeDir)))),2.);'),
+        'WatcherEye':(1,None,None,None,shadow+"""
+            // Corneal moisture and the catchlight remain fixed as the iris
+            // darts, then makes a small correction during the head tilt.
+            float2 gaze=lerp(float2(-.47,.19),float2(.079,-.101),smoothstep(7.67,7.789,Phase));
+            gaze+=float2(-.147,.084)*smoothstep(8.387,8.471,Phase);
+            float2 uv=Coord-gaze;
+            float r=length(uv);
+            float pupil=.244-.064*smoothstep(.55,1.39,PowerVal);
+            float radial=sin(27.*atan2(uv.y,uv.x+.00001)+r*8.);
+            float iris=smoothstep(pupil-.047,pupil+.048,r)*(1.-smoothstep(.46,.58,r));
+            float sclera=smoothstep(.58,.72,r)*(1.-smoothstep(.67,1.71,abs(Coord.x)));
+            float shade=1.-.8*smoothstep(.14,.68,Coord.y);
+            float2 q=Coord-float2(-.203,.124);
+            float spark=.183*exp(-dot(q,q)*57.)+.049*glint;
+            return (ice*((.0007+.019*sclera+.037*iris*(.93+.17*radial))*shade+spark)
+                +float3(.041,.033,.016)*iris)*PowerVal;
+        """,None),
         'Umbra':(1,None,None,None,shadow+"""
-            float form=.009+.044*key+.041*rim;
-            return ice*(Paint.rgb*Paint.rgb*form+.0075*rim+.0019*glint)*PowerVal;
+            float form=.018+.068*key+.052*rim;
+            float bounce=saturate(dot(n,normalize(float3(-.57,.61,-.37))));
+            float3 albedo=lerp(Paint.rgb*Paint.rgb,Paint.rgb,.16);
+            return (albedo*(float3(.63,.79,.94)*form+float3(.019,.013,.009)*bounce)
+                +ice*(.013*rim+.0048*glint))*PowerVal;
         """,None),
         'UmbralCloth':(1,None,None,None,shadow+"""
             float accent=saturate(abs(Paint.r-Paint.b)*2.);
-            float fold=.9+.1*sin(Coord.y*39.+sin(Coord.x*121.));
-            return (Paint.rgb*(.003+.019*key+.013*edge)*float3(.84,.93,1.09)*(1.+accent*.917)*fold+ice*(rim*.021+.0014*glint))*PowerVal;
+            float fold=.91+.09*sin(Coord.y*11.+sin(Coord.x*17.));
+            return (Paint.rgb*(.006+.031*key+.021*edge)*float3(.85,.93,1.09)*(1.+accent*.85)*fold
+                +ice*(rim*.024+.0043*glint))*PowerVal;
         """,None),
         'WetHair':(1,None,None,None,shadow+"""
-            float sheen=.64+.36*pow(saturate(.5+.5*sin(Coord.x*27.+Coord.y*9.)),3.);
-            return ice*((.001+.013*key)*Paint.r+rim*.011*sheen+glint*.014*Paint.r)*PowerVal;
+            float sheen=.67+.33*pow(saturate(.5+.5*sin(Coord.x*9.+Coord.y*3.)),3.);
+            float wet=pow(saturate(dot(reflect(-v,n),normalize(float3(-.59,-.13,.84)))),35.);
+            return ice*((.003+.019*key)*Paint.r+rim*.021*sheen+
+                (.094*glint+.18*wet)*Paint.r*sheen)*PowerVal;
         """,None),
         'Spectacles':(1,None,None,None,shadow+"""
             return (Paint.rgb*(.021+key*.097)+ice*(.026*rim+.203*glint+.024*key))*PowerVal;
@@ -571,8 +656,8 @@ def mats():
         'GlassLens':(3,None,None,None,shadow+"""
             float band=dot(n,normalize(float3(.68,-.56,.48)))+.49-.48*Phase;
             float p=band+.041;
-            return ice*(.006+.184*exp(-band*band*232.)+.075*exp(-p*p*2669.)+.031*edge)*PowerVal;
-        """,'return .46;'),
+            return ice*(.004+.268*exp(-band*band*254.)+.129*exp(-p*p*2091.)+.05*edge)*PowerVal;
+        """,'return .28;'),
         'NightMist':(5,None,None,None,mist,'return .93;'),
         'RainFilm':(5,None,None,None,'return DyeColor*PowerVal;',rain)
     }

@@ -1,8 +1,11 @@
 #include "DreamGear.h"
+#include "CampusGuide.h"
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/AssetManager.h"
@@ -12,9 +15,13 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
+#include "Engine/Scene.h"
 
 namespace DreamGear
 {
+    constexpr float TorchPower=460.f;
+    constexpr float BeamOffset=26.f;
+    constexpr float JumpMultiplier=3.8f;
     static FSoftObjectPath PropPath(const TCHAR* Name)
     {
         return FSoftObjectPath(FString::Printf(TEXT("/Game/Campus/Props/SM_%s.SM_%s"),Name,Name));
@@ -26,16 +33,18 @@ namespace DreamGear
             {TEXT("纸鸢 K-17"),TEXT("手枪"),TEXT("Kite"),TEXT("轻巧的半自动手枪，后坐力较小"),15,.166f,1.22f,.38f,1.33f},
             {TEXT("玄鸦 R-45"),TEXT("手枪"),TEXT("Rook"),TEXT("银灰长套筒，射击后需要更长时间恢复准星"),8,.32f,2.13f,.26f,1.58f},
             {TEXT("芦影 R-16"),TEXT("步枪"),TEXT("Reed"),TEXT("轻型自动步枪，适合短促连射"),28,.095f,.84f,.47f,1.86f},
-            {TEXT("暮隼 M-41"),TEXT("步枪"),TEXT("Dusk"),TEXT("配备高倍率瞄具的单发步枪"),12,.44f,1.68f,.14f,2.17f},
+            {TEXT("暮隼 M-41"),TEXT("步枪"),TEXT("Dusk"),TEXT("8 倍精密瞄具，适合远距离单发射击"),12,.44f,1.68f,.14f,2.17f},
             {TEXT("鸣雷"),TEXT("投掷"),TEXT("Pulse"),TEXT("弹跳后迸发冲击波，高抛可越过低墙"),0,.83f,0,0,0},
-            {TEXT("流岚"),TEXT("投掷"),TEXT("Mist"),TEXT("散开一团带光的烟雾，低抛可沿地面弹跳"),0,1.02f,0,0,0},
+            {TEXT("流岚"),TEXT("投掷"),TEXT("Mist"),TEXT("浓烟遮蔽 98% 视野，离开后十秒内恢复"),0,1.02f,0,0,0},
             {TEXT("力场符"),TEXT("护身"),TEXT("Ward"),TEXT("在身外结成护罩，抵消冲击"),0,0,0,0,0},
-            {TEXT("速度符"),TEXT("疾行"),TEXT("Swift"),TEXT("步行与奔跑速度提升，持续十二秒"),0,0,0,0,0},
-            {TEXT("跳跃符"),TEXT("轻身"),TEXT("Vault"),TEXT("提高起跳高度，持续十二秒"),0,0,0,0,0},
-            {TEXT("穿墙符"),TEXT("穿行"),TEXT("Veil"),TEXT("短暂穿过障碍，再次使用可提前返回实体"),0,0,0,0,0},
+            {TEXT("疾跑符"),TEXT("疾行"),TEXT("Swift"),TEXT("十二秒内，步行和奔跑速度提高至 2.1 倍"),0,0,0,0,0},
+            {TEXT("跳跃符"),TEXT("轻身"),TEXT("Vault"),TEXT("十二秒内纵身高跃，落地免受跌落伤害"),0,0,0,0,0},
+            {TEXT("穿墙符"),TEXT("穿行"),TEXT("Veil"),TEXT("六秒内可穿过竖直墙面，再次使用可解除"),0,0,0,0,0},
             {TEXT("青篁扫帚"),TEXT("近战"),TEXT("Broom"),TEXT("短促横扫，重击可扫过更宽的扇面"),0,.46f,1.32f,.0f,.0f},
             {TEXT("羽毛球拍"),TEXT("近战"),TEXT("Racket"),TEXT("轻击快速抽打，重击抬腕扣杀"),0,.31f,.86f,.0f,.0f},
             {TEXT("照夜剑"),TEXT("近战"),TEXT("Sword"),TEXT("轻击斜斩，重击踏前下劈，触及更远"),0,.68f,1.74f,.0f,.0f},
+            {TEXT("隐身符"),TEXT("藏形"),TEXT("Cloak"),TEXT("隐去身形与脚步声十二秒，装备仍可见"),0,0,0,0,0},
+            {TEXT("手电筒"),TEXT("照明"),TEXT("Torch"),TEXT("左键开关，换用其他装备后按 L 控制照明"),0,0,0,0,0},
         };
         static_assert(UE_ARRAY_COUNT(Items)==Count);
         return Items[FMath::Clamp(Index,0,int(Count)-1)];
@@ -45,8 +54,10 @@ namespace DreamGear
         static const FLinearColor Colors[]={
             FLinearColor(.7f,.58f,.37f),FLinearColor(.72f,.66f,.49f),FLinearColor(.85f,.64f,.43f),FLinearColor(.73f,.82f,.79f),FLinearColor(.75f,.48f,.2f),
             FLinearColor(1,.38f,.07f),FLinearColor(.166f,.81f,.91f),FLinearColor(.211f,.84f,1),FLinearColor(1,.59f,.126f),FLinearColor(.437f,.92f,.327f),FLinearColor(.736f,.435f,1),
-            FLinearColor(.73f,.86f,.54f),FLinearColor(.91f,.68f,.34f),FLinearColor(.57f,.70f,1.f)
+            FLinearColor(.73f,.86f,.54f),FLinearColor(.91f,.68f,.34f),FLinearColor(.57f,.70f,1.f),
+            FLinearColor(.41f,1.f,.76f),FLinearColor(1.f,.88f,.57f)
         };
+        static_assert(UE_ARRAY_COUNT(Colors)==Count);
         return Colors[FMath::Clamp(I,0,int(Count)-1)];
     }
     UStaticMesh* Mesh(const TCHAR* Name)
@@ -132,6 +143,30 @@ void UDreamGear::Bind(ACharacter* Character,UCameraComponent* Eyes)
     Flash->SetLightColor(FLinearColor(1,.47f,.168f));
     CharmLight=Point(Carrier,Mount,112.f);
     CharmLight->SetRelativeLocation(FVector(32,7,-9));
+    // Eye attachment keeps the beam centred after the torch is clipped to the player.
+    Beam=NewObject<USpotLightComponent>(Carrier);
+    Beam->SetupAttachment(Eye);
+    Beam->SetMobility(EComponentMobility::Movable);
+    Beam->SetRelativeLocation(FVector(BeamOffset,0,0));
+    Beam->SetLightColor(FLinearColor(1.f,.938f,.803f));
+    Beam->SetIntensityUnits(ELightUnits::Candelas);
+    Beam->SetIntensity(TorchPower);
+    Beam->SetInnerConeAngle(7.f);
+    Beam->SetOuterConeAngle(28.f);
+    Beam->SetAttenuationRadius(2600.f);
+    Beam->SetSourceRadius(3.f);
+    Beam->SetVolumetricScatteringIntensity(.32f);
+    Beam->SetCastShadows(true);
+    Beam->SetVisibility(false);
+    Beam->RegisterComponent();
+    // Restrict the reflected light to the immediate foreground. At night
+    // this picks out the edge of a glove or a slide without flooding the room.
+    BeamBounce=Point(Carrier,Eye,43.f);
+    BeamBounce->SetRelativeLocation(FVector(21,-8,13));
+    BeamBounce->SetIntensityUnits(ELightUnits::Candelas);
+    BeamBounce->SetIntensity(.011f);
+    BeamBounce->SetLightColor(FLinearColor(1.f,.87f,.72f));
+    BeamBounce->SetSourceRadius(8.f);
     Debris.Reserve(104);SoundEvents.Reserve(14);
     // The streamable manager holds GC references for this character's lifetime.
     // Load the small view rigs and their effects while the title screen is open.
@@ -149,13 +184,16 @@ void UDreamGear::Bind(ACharacter* Character,UCameraComponent* Eyes)
         TEXT("PistolIndex"),TEXT("LongTrigger"),TEXT("ShortTrigger"),TEXT("LongFeed"),TEXT("ShortFeed"),
         TEXT("LoadRifle"),TEXT("LoadPistol"),TEXT("Spark"),TEXT("CharmGlove"),TEXT("CastGlove"),TEXT("MeleeGlove"),
         TEXT("ReleaseGlove"),TEXT("Halo"),TEXT("Barrier"),TEXT("Shell"),TEXT("Target"),TEXT("Impact"),
-        TEXT("Casing"),TEXT("Smoke"),TEXT("ShockRing"),TEXT("Speck"),TEXT("Sheet"),TEXT("Pen"),TEXT("ExamGlove")})
+        TEXT("Casing"),TEXT("Smoke"),TEXT("ShockRing"),TEXT("Speck"),TEXT("Sheet"),TEXT("Pen"),TEXT("ExamGlove"),
+        TEXT("Slash"),TEXT("BlastScar")})
         Paths.Add(PropPath(Id));
     PropStream=UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths));
 }
 void UDreamGear::EndPlay(const EEndPlayReason::Type Reason)
 {
     StopFX();PutTargetAway();
+    if(Beam)Beam->DestroyComponent();
+    if(BeamBounce)BeamBounce->DestroyComponent();
     if(ArcDashes)ArcDashes->DestroyComponent();
     if(ArcRing)ArcRing->DestroyComponent();
     if(ArcBounce)ArcBounce->DestroyComponent();
@@ -168,6 +206,7 @@ void UDreamGear::Suspend(bool Reset)
 {
     CancelThrow();
     bActive=bAim=bWheel=false;
+    bVaultFlight=false;
     SwingLength=HitStop=0;
     bHeavy=bQueuedHeavy=false;
     bDoNotFire=true;bDry=false;
@@ -184,11 +223,14 @@ void UDreamGear::Suspend(bool Reset)
     if(Mount)Mount->SetVisibility(false,true);
     if(Flash)Flash->SetVisibility(false);
     if(CharmLight)CharmLight->SetVisibility(false);
+    if(Beam)Beam->SetVisibility(false);
+    if(BeamBounce)BeamBounce->SetVisibility(false);
+    Gain(LampTint,.012f);
     if(Eye){Eye->ClearAdditiveOffset();Eye->SetRelativeLocation(FVector(0,0,70));}
     if(Carrier&&Carrier->GetCharacterMovement())Carrier->GetCharacterMovement()->JumpZVelocity=RestJump;
     StopFX();PutTargetAway();
-    if(IsPhasing())ClearVeil();
     for(auto& V:Remaining)V=0;
+    RefreshViewVisibility();
     for(auto& V:Cooldown)V=0;
     RunePulse=0;
     if(Reset)Select(0,true);
@@ -209,16 +251,6 @@ void UDreamGear::Resume()
     DrawLeft=Selected?.29f:0;
     LastUp=0;
     Position(0);
-}
-void UDreamGear::Cycle(int Direction)
-{
-    if(!bActive||bWheel||!Direction)return;
-    // Keep wheel detents received during the lowering animation. Empty hands
-    // remain a separate action, never a surprise stop between two weapons.
-    constexpr int Slots=DreamGear::Count-Kite;
-    const int Current=NextSlot==INDEX_NONE?Selected:NextSlot;
-    const int From=Current==Empty?(Direction>0?-1:0):Current-Kite;
-    Equip(Kite+(From+Direction%Slots+Slots)%Slots);
 }
 void UDreamGear::Equip(int Slot)
 {
@@ -249,7 +281,7 @@ void UDreamGear::Select(int Slot,bool Instant)
             Parts[I]=nullptr;
         }
     }
-    SparkTint=TrailTint=DotTint=HaloTint=nullptr; Flash->SetVisibility(false);
+    SparkTint=TrailTint=DotTint=HaloTint=LampTint=nullptr; Flash->SetVisibility(false);
     EmptySlide=TriggerBend=Punch=Pitch=Yaw=SideKick=CastPower=OutOfAmmo=QueuedPress=0;
     Impulse=FVector2D::ZeroVector;bDry=false;
     Selected=Slot;
@@ -306,12 +338,18 @@ void UDreamGear::Select(int Slot,bool Instant)
         Add(SealHalo,TEXT("Halo"));
         HaloTint=Paint(Parts[SealHalo],Accent,0);
     }
-    else if(Melee(Slot))Add(Grip,TEXT("MeleeGlove"));
+    else if(Melee(Slot)||Slot==Torch)
+    {
+        Add(Grip,TEXT("MeleeGlove"));
+        if(Slot==Torch&&Parts[Piece])
+            LampTint=Paint(Parts[Piece],FLinearColor::White,TorchOn()?.78f:.012f,Parts[Piece]->GetMaterialIndex(TEXT("M_Glow")));
+    }
     else
     {
         Add(Grip,TEXT("CastGlove"));
         Add(ReleaseGrip,TEXT("ReleaseGlove"));
     }
+    RefreshViewVisibility();
     Position(0.f);
 }
 bool UDreamGear::CheckMeshes() const
@@ -319,6 +357,7 @@ bool UDreamGear::CheckMeshes() const
     for(const auto& Pair:CachedParts)if(!IsValid(Pair.Value)||Pair.Value->IsVisible())return false;
     if(!Selected)return !Parts[Piece];
     if(!(Parts[Piece]&&Parts[Grip]&&Parts[SleeveRight]))return false;
+    if(Selected==Torch)return Beam&&LampTint&&Parts[Grip]->GetStaticMesh()==Mesh(TEXT("MeleeGlove"));
     if(Melee(Selected))return !Parts[ReleaseGrip]&&Parts[Grip]->GetStaticMesh()==Mesh(TEXT("MeleeGlove"));
     if(Throwable(Selected))return !!Parts[ReleaseGrip];
     if(Rune(Selected))return Parts[SealHalo]&&HaloTint;
@@ -346,11 +385,15 @@ void UDreamGear::BeginAim(bool Held)
 }
 float UDreamGear::SpeedFactor() const
 {
-    return (Remaining[Swift]>0?1.67f:1.f)*(1-Aim*.51f)*(1-.61f*Stance)*(HeavySwing()?.67f:1.f);
+    return (Remaining[Swift]>0?2.1f:1.f)*(1-Aim*.51f)*(1-.61f*Stance);
 }
 float UDreamGear::ZoomFactor(float Base) const
 {
-    const float F=Selected==Dusk?27.f:Selected==Reed?51.f:59.f;
+    // The M-41 optic is a true eight-power scope. Work in angular FOV so the
+    // zoom remains correct for ultrawide and custom base-FOV settings.
+    const float DuskEightX=FMath::RadiansToDegrees(2.f*FMath::Atan(
+        FMath::Tan(FMath::DegreesToRadians(Base*.5f))/8.f));
+    const float F=Selected==Dusk?DuskEightX:Selected==Reed?51.f:59.f;
     return FMath::Lerp(Base,FMath::Min(Base,F),Aim);
 }
 
@@ -375,13 +418,33 @@ void UDreamGear::Update(float Dt,APlayerController* Input,bool InMenu,bool Audio
     if(InMenu&&Throwable(Selected))CancelThrow();
     if(Windup&&Thrown<=.574f)ReleaseThrow();
     if(Thrown==0&&CastPower>0){CastPower=0;DrawLeft=.345f;}
-    for(int I=Ward;I<=Veil;++I)
+    const bool WasInvisible=IsInvisible();
+    // A jump started on the last tick of the rune keeps its protection to touchdown.
+    if(Remaining[Vault]>0&&Carrier->GetCharacterMovement()->IsFalling())bVaultFlight=true;
+    for(int I:Runes)
     {
         Dec(Cooldown[I]);
         if(I==Veil&&Remaining[I]>0&&Remaining[I]<=Dt){ClearVeil();continue;}
         Dec(Remaining[I]);
     }
-    Carrier->GetCharacterMovement()->JumpZVelocity=Remaining[Vault]>0?RestJump*1.81f:RestJump;
+    if(WasInvisible&&!IsInvisible())RefreshViewVisibility();
+    Carrier->GetCharacterMovement()->JumpZVelocity=Remaining[Vault]>0?RestJump*JumpMultiplier:RestJump;
+    if(TorchOn())
+    {
+        // Cap close-range illuminance so a nearby white wall retains its detail.
+        // Brighten more gradually when swinging the light back down a corridor.
+        // The light starts beyond the first-person rig. Pull it back at close
+        // range so leaning into a door cannot light the room on the other side.
+        const FVector Start=Eye->GetComponentLocation();
+        FHitResult Surface;
+        const bool Near=GetWorld()->LineTraceSingleByChannel(Surface,Start,
+            Start+Eye->GetForwardVector()*1300.,ECC_Visibility,
+            FCollisionQueryParams(SCENE_QUERY_STAT(DreamTorch),false,Carrier));
+        const float Offset=Near?FMath::Min(BeamOffset,Surface.Distance*.53f):BeamOffset;
+        Beam->SetRelativeLocation(FVector(Offset,0,0));
+        const float Level=Near?FMath::Clamp(3.1f*FMath::Square((Surface.Distance-Offset)*.01f),.005f,TorchPower):TorchPower;
+        Beam->SetIntensity(Level<Beam->Intensity?Level:FMath::FInterpTo(Beam->Intensity,Level,Dt,9.f));
+    }
     if(Remaining[Ward]<=0&&Shell)
     {
         Shell->DestroyComponent();Shell=nullptr;ShellTint=nullptr;
@@ -422,22 +485,27 @@ void UDreamGear::Update(float Dt,APlayerController* Input,bool InMenu,bool Audio
     Dec(QueuedPress);
     if(!InMenu&&Accept)
     {
-        const bool AltHeld=Input->IsInputKeyDown(EKeys::RightMouseButton);
+        const auto* Guide=Cast<ACampusGuide>(Input);
+        auto Key=[Guide](FKey K){return Guide?Guide->KeyFor(K):K;};
+        const auto Primary=Key(EKeys::LeftMouseButton),Secondary=Key(EKeys::RightMouseButton);
+        const bool AltHeld=Input->IsInputKeyDown(Secondary);
         BeginAim(AltHeld);
-        if(Input->WasInputKeyJustPressed(EKeys::R))Reload();
-        if(Input->WasInputKeyJustPressed(EKeys::I))InspectItem();
-        const bool Held=Input->IsInputKeyDown(EKeys::LeftMouseButton);
+        if(Input->WasInputKeyJustPressed(Key(EKeys::R)))Reload();
+        if(Input->WasInputKeyJustPressed(Key(EKeys::I)))InspectItem();
+        const bool Held=Input->IsInputKeyDown(Primary);
         const bool RightIsAttack=Melee(Selected)||Throwable(Selected);
         if(!Held&&(!AltHeld||!RightIsAttack))bDoNotFire=false;
-        if(!bDoNotFire)Trigger(Input->WasInputKeyJustPressed(EKeys::LeftMouseButton),Held,
-            Input->WasInputKeyJustPressed(EKeys::RightMouseButton),AltHeld);
+        if(!bDoNotFire)Trigger(Input->WasInputKeyJustPressed(Primary),Held,
+            Input->WasInputKeyJustPressed(Secondary),AltHeld);
     }
     else if(InMenu)
     {
         bAim=false;Recovery=Inspect=0;bDoNotFire=true;
     }
+    const bool HadScope=ThroughScope();
     Aim=FMath::FInterpTo(Aim,bAim?1.f:0.f,Dt,14.131f);
     if(Aim>.999)Aim=1.f;
+    if(HadScope!=ThroughScope())RefreshViewVisibility();
     if(Selected)
     {
         const float F=ZoomFactor(BaseFov);
@@ -464,9 +532,14 @@ void UDreamGear::Reload()
 void UDreamGear::Trigger(bool Pressed,bool Held,bool AltPressed,bool AltHeld)
 {
     if(!bActive||Selected==Empty||Changing()||ReloadLeft>0||bWheel||Thrown>0)return;
-    if(IsPhasing()&&Selected!=Veil)return;
+    if(IsPhasing()&&Selected!=Veil&&Selected!=Torch)return;
     if(Pressed||(AltPressed&&(Melee(Selected)||Throwable(Selected))))Inspect=0;
     if(Inspect>0){QueuedPress=0;return;}
+    if(Selected==Torch)
+    {
+        if(Pressed)ToggleTorch();
+        return;
+    }
     if(Rune(Selected))
     {
         if(Pressed)CastRune(Selected);
@@ -554,11 +627,23 @@ void UDreamGear::Fire()
     if(Contact)
     {
         const FVector A=Hit.ImpactPoint,N=Hit.ImpactNormal.GetSafeNormal();
-        Pop(FDreamDebris::Mark,A+N*.154,N,9.9f,0,FxStream.FRandRange(.923f,1.46f));
-        Pop(FDreamDebris::Vapour,A+N*2.8,N*29.+FVector(0,0,14.),.435f,Empty,10.38f);
-        if(N.Z<.67)
-            for(int I=0;I<6;I++)
-                Pop(FDreamDebris::Shard,A+N,(N+FxStream.VRand()*.95)*FxStream.FRandRange(67,217),FxStream.FRandRange(.123f,.246f),Rook,.606f);
+        const float Crater=Selected==Rook||Selected==Dusk?2.52f:1.94f;
+        Pop(FDreamDebris::Mark,A+N*.115,N,24.f,Selected,Crater*FxStream.FRandRange(.93f,1.13f),&Hit);
+        const auto SurfaceFrame=FRotationMatrix::MakeFromZ(N);
+        const FVector Tangent=SurfaceFrame.GetUnitAxis(EAxis::X),Bitangent=SurfaceFrame.GetUnitAxis(EAxis::Y);
+        for(int I=0;I<3;I++)
+        {
+            const float Angle=FxStream.FRandRange(0.f,2.f*PI),Radius=FxStream.FRandRange(1.8f,5.8f);
+            const FVector Offset=(Tangent*FMath::Cos(Angle)+Bitangent*FMath::Sin(Angle))*Radius;
+            FHitResult Chip;
+            if(GetWorld()->LineTraceSingleByChannel(Chip,A+Offset+N*2.,A+Offset-N*2.,ECC_Visibility,Params)&&
+                Chip.GetComponent()==Hit.GetComponent()&&Chip.ImpactNormal.Dot(N)>.95)
+                Pop(FDreamDebris::Mark,Chip.ImpactPoint+N*.08,N,12.f,Selected,FxStream.FRandRange(.26f,.57f),&Chip);
+        }
+        Pop(FDreamDebris::Vapour,A+N*2.8,N*39.+FVector(0,0,18.),.56f,Empty,15.6f);
+        for(int I=0;I<(N.Z<.67?10:6);I++)
+            Pop(FDreamDebris::Shard,A+N*1.1f,(N+FxStream.VRand()*1.1f)*FxStream.FRandRange(67,257),
+                FxStream.FRandRange(.14f,.31f),Rook,.72f);
     }
     const FVector End=At+D*FMath::Min(1560.f,Limit);
     const bool Long=Rifle(Selected);
@@ -587,15 +672,10 @@ void UDreamGear::CastRune(int Type)
     if(Cooldown[Type]>0||IsPhasing())return;
     if(Energy<=0){Exhausted=.48f;return;}
     --Energy;
-    Remaining[Type]=Type==Ward?11.f:Type==Veil?6.f:12.f;
+    Remaining[Type]=RuneDuration(Type);
     Cooldown[Type]=Remaining[Type]+(Type==Veil?3.f:2.f);
-    if(Type==Veil)
-    {
-        SafePlace=Carrier->GetActorLocation();
-        Carrier->GetCharacterMovement()->StopMovementImmediately();
-        Carrier->SetActorEnableCollision(false);
-        Carrier->GetCharacterMovement()->SetMovementMode(MOVE_Flying);
-    }
+    if(Type==Cloak)RefreshViewVisibility();
+    if(Type==Vault)Carrier->GetCharacterMovement()->JumpZVelocity=RestJump*JumpMultiplier;
     if(Type==Ward)
     {
         Shell=Prop(Carrier,Carrier->GetRootComponent(),TEXT("Shell"));
@@ -636,37 +716,38 @@ bool UDreamGear::Absorb(float Damage)
     Play(11);
     return true;
 }
-bool UDreamGear::SafeStand(FVector Here,FVector& Valid) const
+bool UDreamGear::TorchOn() const
 {
-    const auto* Body=Carrier->GetCapsuleComponent();
-    const double H=Body->GetScaledCapsuleHalfHeight();
-    FCollisionQueryParams Query(SCENE_QUERY_STAT(DreamExit),false,Carrier);
-    for(int J=0;J<3;J++)
+    return Beam&&Beam->IsVisible();
+}
+void UDreamGear::ToggleTorch()
+{
+    if(!Beam||!bActive||bWheel)return;
+    if(!TorchOn())Beam->SetIntensity(.65f);
+    Beam->SetVisibility(!TorchOn());
+    BeamBounce->SetVisibility(TorchOn());
+    Gain(LampTint,TorchOn()?.78f:.012f);
+    Play(4,.55f);
+}
+void UDreamGear::RefreshViewVisibility()
+{
+    // Hiding the entire actor would also hide its training target, lights and projectiles.
+    // HiddenInGame is independent of the grip swaps during a reload or a throw.
+    const bool Hidden=IsInvisible();
+    if(Carrier&&Carrier->GetMesh())Carrier->GetMesh()->SetHiddenInGame(Hidden);
+    // While looking through the eyepiece, the lens and reticle fill the view.
+    // Only touch the equipped rig. Cached slots and scene effects stay independent.
+    for(int I=0;I<ViewPartCount;++I)
     {
-        const int N=J==0?1:8*J;
-        for(int K=0;K<N;K++)
-        {
-            const double Th=2.*UE_DOUBLE_PI*K/N;
-            const FVector Point=Here+FVector(32*J*FMath::Cos(Th),32*J*FMath::Sin(Th),0);
-            FHitResult Floor;
-            if(!GetWorld()->LineTraceSingleByChannel(Floor,Point+FVector(0,0,17),Point-FVector(0,0,227),ECC_Pawn,Query)||
-                Floor.bStartPenetrating||Floor.ImpactNormal.Z<.71||Floor.ImpactPoint.Z<Here.Z-H-115.||Floor.ImpactPoint.Z>Here.Z-H+44.)continue;
-            const FVector P=Floor.ImpactPoint+FVector(0,0,H+2.61);
-            if(!GetWorld()->OverlapBlockingTestByChannel(P,FQuat::Identity,ECC_Pawn,
-                FCollisionShape::MakeCapsule(Body->GetScaledCapsuleRadius()+.3,H),Query)){Valid=P;return true;}
-        }
+        const bool Hand=I==Grip||I==Support||I==SleeveRight||I==SleeveLeft||I==IndexFinger||
+            I==LoadingGrip||I==ReleaseGrip||I==Thumb;
+        if(Parts[I])Parts[I]->SetHiddenInGame(ThroughScope()||(Hidden&&Hand));
     }
-    return false;
 }
 void UDreamGear::ClearVeil()
 {
-    if(!IsPhasing()||!Carrier)return;
+    if(!IsPhasing())return;
     Remaining[Veil]=0;Cooldown[Veil]=2.74f;
-    FVector To;
-    if(!SafeStand(Carrier->GetActorLocation(),To))To=SafePlace;
-    auto* Move=Carrier->GetCharacterMovement();
-    Move->StopMovementImmediately();Carrier->SetActorLocation(To,false,nullptr,ETeleportType::TeleportPhysics);
-    Carrier->SetActorEnableCollision(true);Move->SetMovementMode(MOVE_Walking);
 }
 void UDreamGear::Practice()
 {
@@ -699,6 +780,9 @@ void UDreamGear::PutTargetAway()
 }
 void UDreamGear::StopFX()
 {
+    SmokeBlind=0.f;
+    BurstGlow=0.f;
+    if(BurstLight)BurstLight->SetVisibility(false);
     for(auto& FX:Debris)if(FX.Mesh.IsValid())FX.Mesh->DestroyComponent();
     Debris.Reset();
     if(Shell)Shell->DestroyComponent();
@@ -713,12 +797,12 @@ int UDreamGear::CountFX(FDreamDebris::EKind Kind) const
     for(const auto& FX:Debris)if(FX.Mesh.IsValid()&&FX.Kind==Kind)Total++;
     return Total;
 }
-void UDreamGear::Pop(FDreamDebris::EKind Kind,FVector At,FVector V,float Lifetime,int Index,float Factor)
+void UDreamGear::Pop(FDreamDebris::EKind Kind,FVector At,FVector V,float Lifetime,int Index,float Factor,const FHitResult* Surface)
 {
     using F=FDreamDebris;
     static const TCHAR* Names[]={
         TEXT("Casing"),TEXT("Impact"),TEXT("Impact"),nullptr,TEXT("Smoke"),
-        TEXT("Shell"),TEXT("Speck"),TEXT("ShockRing"),TEXT("Smoke"),TEXT("Speck")};
+        TEXT("Shell"),TEXT("Speck"),TEXT("ShockRing"),TEXT("Smoke"),TEXT("Speck"),TEXT("Slash"),TEXT("BlastScar")};
     static_assert(UE_ARRAY_COUNT(Names)==F::KindCount);
     if(Kind>=F::KindCount||Lifetime<=0||!Carrier)return;
     // Cosmetic limits must never remove an in-flight throw or discard a pending pulse.
@@ -731,14 +815,15 @@ void UDreamGear::Pop(FDreamDebris::EKind Kind,FVector At,FVector V,float Lifetim
         {
             const auto& X=Debris[i];
             if(X.Kind==F::Canister||(LimitHoles&&X.Kind!=F::TargetHole))continue;
-            const float P=X.Age/X.Duration+(X.Kind==F::Mark||X.Kind==F::Shard||X.Kind==F::TargetHole?1.f:0.f);
+            const float P=X.Age/X.Duration+(X.Kind==F::Shard||X.Kind==F::Vapour?.58f:X.Kind==F::Fog?-.7f:0.f);
             if(P>Priority){Priority=P;Old=i;}
         }
         if(Old<0)return;
         if(Debris[Old].Mesh.IsValid())Debris[Old].Mesh->DestroyComponent();
         Debris.RemoveAtSwap(Old,1,EAllowShrinking::No);
     }
-    UStaticMeshComponent* Piece=Prop(Carrier,nullptr,Kind==F::Canister?Item(Index).Mesh:Names[Kind]);
+    const TCHAR* Model=Kind==F::Canister?Item(Index).Mesh:Kind==F::TargetHole&&Melee(Index)?TEXT("Slash"):Names[Kind];
+    UStaticMeshComponent* Piece=Prop(Carrier,nullptr,Model);
     if(!Piece)return;
     Piece->SetWorldLocation(At);
     Piece->SetWorldScale3D(FVector(Factor));
@@ -749,10 +834,29 @@ void UDreamGear::Pop(FDreamDebris::EKind Kind,FVector At,FVector V,float Lifetim
         Fx.PracticeId=PracticeId;
         ++Shots;
     }
-    if(Kind==F::Mark){Piece->SetWorldRotation(V.Rotation());return;}
+    if(Kind==F::Mark||Kind==F::Slash||Kind==F::Scorch)
+    {
+        FRotator Pose=V.Rotation();
+        Pose.Roll=Kind==F::Slash?(Index==Sword?41.f:Index==Racket?66.f:8.f)+FxStream.FRandRange(-9.f,9.f):
+            FxStream.FRandRange(0.f,360.f);
+        Piece->SetWorldRotation(Pose);
+        // Doors are instanced. Bind to the hit leaf so the mark follows its hinge.
+        if(Surface&&Surface->Item>=0)
+        {
+            auto* Inst=Cast<UInstancedStaticMeshComponent>(Surface->GetComponent());
+            FTransform Part;
+            if(Inst&&Inst->Mobility==EComponentMobility::Movable&&Inst->GetInstanceTransform(Surface->Item,Part,true))
+            {
+                Fx.Surface=Inst;Fx.Instance=Surface->Item;
+                Fx.LocalMark=Piece->GetComponentTransform().GetRelativeTransform(Part);
+            }
+        }
+        return;
+    }
     if(Kind==F::TargetHole&&Target)
     {
-        Piece->SetWorldLocationAndRotation(Target->GetComponentTransform().TransformPosition(V),(-Target->GetForwardVector()).Rotation());
+        Piece->AttachToComponent(Target,FAttachmentTransformRules::KeepWorldTransform);
+        Piece->SetRelativeLocationAndRotation(V,FRotator(0.,180.,Melee(Index)?(Index==Broom?8.:43.):FxStream.FRandRange(-180.,180.)));
         return;
     }
     if(Kind==F::Casing)Piece->SetWorldRotation(FRotator(13.,Carrier->GetControlRotation().Yaw+32.,23.));
@@ -773,9 +877,9 @@ void UDreamGear::Pop(FDreamDebris::EKind Kind,FVector At,FVector V,float Lifetim
     if(Kind==F::Ring)
     {
         Piece->SetWorldRotation(FRotationMatrix::MakeFromZ(V).Rotator());
-        Fx.Tint=Paint(Piece,Hue(Index),.528f);
+        Fx.Tint=Paint(Piece,Hue(Index),.16f);
     }
-    if(Kind==F::Wave)Fx.Tint=Paint(Piece,Hue(Index),1.687f);
+    if(Kind==F::Wave)Fx.Tint=Paint(Piece,Hue(Index),.66f);
     if(Kind==F::Shard)Fx.Tint=Paint(Piece,Hue(Index),1.64f);
 }
 void UDreamGear::Burst(FVector At,int Kind,int PracticeAtRelease)
@@ -801,33 +905,61 @@ void UDreamGear::Burst(FVector At,int Kind,int PracticeAtRelease)
             }
         }
         Play(9,FMath::Clamp(1.31f-Distance/1970.f,.21f,1.f));
-        Pop(F::Wave,At,FVector::ZeroVector,.462f,Pulse);
+        if(!BurstLight)
+        {
+            BurstLight=Point(Carrier,nullptr,970.f);
+            BurstLight->SetLightColor(FLinearColor(1.f,.32f,.067f));
+            BurstLight->SetSourceRadius(27.f);
+            BurstLight->SetCastShadows(true);
+        }
+        BurstGlow=.29f;
+        BurstLight->SetWorldLocation(At+FVector(0,0,18));
+        BurstLight->SetIntensity(28000.f);
+        BurstLight->SetVisibility(true);
+        Pop(F::Wave,At,FVector::ZeroVector,.71f,Pulse);
+        // Stagger the cooling and rise of each lobe, with a faster central column.
+        for(int J=0;J<14;++J)
+        {
+            const FVector Axis=FRotator(J<4?FxStream.FRandRange(57,88):FxStream.FRandRange(8,46),J*137.5f,0).Vector();
+            const FVector V=Axis*FxStream.FRandRange(131,294)+FVector(0,0,54);
+            Pop(F::Vapour,At+Axis*17.,V,FxStream.FRandRange(.86f,1.57f),Pulse,FxStream.FRandRange(51,98));
+        }
         FHitResult Floor;
         if(GetWorld()->LineTraceSingleByChannel(Floor,At,At-FVector(0,0,226),ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(DreamWave),false,Carrier)))
         {
             const FVector N=Floor.ImpactNormal,A=Floor.ImpactPoint+N*2.31;
-            Pop(F::Ring,A,N,.632f,Pulse,247.f);
-            Pop(F::Ring,A+N*2.35,N,.456f,Pulse,161.f);
+            Pop(F::Scorch,Floor.ImpactPoint+N*.16,N,33.f,Pulse,FMath::Clamp(1.48f-Floor.Distance*.005f,.45f,1.42f),&Floor);
+            Pop(F::Ring,A,N,.395f,Pulse,247.f);
+            const FVector Tangent=FRotationMatrix::MakeFromZ(N).GetUnitAxis(EAxis::X);
             for(int J=0;J<8;J++)
             {
-                const FVector Side=FRotator(0,45*J,0).Vector();
-                Pop(F::Vapour,A+Side*27,Side*153+N*51,.859f,Empty,31.47f);
+                const FVector Side=Tangent.RotateAngleAxis(45*J,N);
+                Pop(F::Vapour,A+Side*34,Side*FxStream.FRandRange(192,329)+N*47,1.28f,Empty,FxStream.FRandRange(52,74));
             }
         }
-        for(int K=0;K<19;++K)
+        for(int K=0;K<27;++K)
         {
             FVector V=FxStream.VRand();V.Z=FMath::Abs(V.Z)+.16;
-            Pop(F::Shard,At,V*FxStream.FRandRange(121,513),FxStream.FRandRange(.246f,.758f),Pulse,1.65f);
+            Pop(F::Shard,At,V*FxStream.FRandRange(243,818),FxStream.FRandRange(.38f,.96f),Pulse,FxStream.FRandRange(1.8f,3.2f));
         }
     }
     else
     {
         Play(10,.85f);
-        for(int K=0;K<15;K++)
+        // Spread from a common source into a low bank. Limit travel so the
+        // smoke still covers the floor and eye height near the end of its life.
+        for(int K=0;K<36;K++)
         {
-            const FVector N=FxStream.VRand();
-            Pop(F::Fog,At+FVector(0,0,28)+N*24,FVector(N.X*52,N.Y*52,32+N.Z*27),
-                FxStream.FRandRange(4.62f,6.2f),Mist,FxStream.FRandRange(58.9f,91.5f));
+            const float SpreadRadius=K<5?48.f:K<16?186.f:365.f;
+            const FVector Side=FRotator(0,K*137.508f+FxStream.FRandRange(-5,5),0).Vector();
+            FVector PlumeOffset=Side*(SpreadRadius*FxStream.FRandRange(.91f,1.07f));
+            PlumeOffset.Z=FxStream.FRandRange(61,145);
+            const FVector Source=At+FVector(0,0,8);
+            FHitResult WallHit;
+            if(GetWorld()->LineTraceSingleByChannel(WallHit,Source,Source+PlumeOffset,ECC_Visibility,
+                FCollisionQueryParams(SCENE_QUERY_STAT(CloudSpread),false,Carrier)))
+                PlumeOffset*=FMath::Max(0.f,WallHit.Time-.04f);
+            Pop(F::Fog,Source,PlumeOffset,FxStream.FRandRange(16.f,20.f),Mist,FxStream.FRandRange(149.f,218.f));
         }
     }
 }
@@ -836,6 +968,14 @@ void UDreamGear::AdvanceFX(float Dt)
     using F=FDreamDebris;
     struct FBurst {FVector At;int Kind,Session;};
     TArray<FBurst,TInlineAllocator<3>> Bursts;
+    bool InSmoke=false;
+    const FVector EyeAt=Eye->GetComponentLocation();
+    if(BurstGlow>0&&BurstLight)
+    {
+        BurstGlow=FMath::Max(0.f,BurstGlow-Dt);
+        BurstLight->SetIntensity(28000.f*FMath::Square(BurstGlow/.29f));
+        if(BurstGlow==0)BurstLight->SetVisibility(false);
+    }
     for(int i=Debris.Num()-1;i>=0;--i)
     {
         auto& Fx=Debris[i];
@@ -854,14 +994,18 @@ void UDreamGear::AdvanceFX(float Dt)
             continue;
         }
         if(Fx.Kind==F::Canister)continue;
-        if(Fx.Kind==F::Mark){if(Life>.91f)Part->SetWorldScale3D(FVector(Fx.Factor*Hermite((1.f-Life)*11)));continue;}
-        if(Fx.Kind==F::TargetHole)
+        if(Fx.Kind==F::Mark||Fx.Kind==F::Slash||Fx.Kind==F::Scorch||Fx.Kind==F::TargetHole)
         {
-            if(Target)
+            if(Fx.Instance!=INDEX_NONE)
             {
-                Part->SetWorldLocationAndRotation(Target->GetComponentTransform().TransformPosition(Fx.Speed),(-Target->GetForwardVector()).Rotation());
-                if(Life>.91f)Part->SetWorldScale3D(FVector(Fx.Factor*Hermite((1.f-Life)*11)));
+                FTransform Leaf;
+                if(!Fx.Surface.IsValid()||!Fx.Surface->GetInstanceTransform(Fx.Instance,Leaf,true))
+                {
+                    Part->DestroyComponent();Debris.RemoveAtSwap(i,1,EAllowShrinking::No);continue;
+                }
+                Part->SetWorldTransform(Fx.LocalMark*Leaf);
             }
+            if(Life>.95f)Part->SetWorldScale3D(FVector(Fx.Factor*Hermite((1.f-Life)*20.f)));
             continue;
         }
         if(Fx.Kind==F::Tracer)
@@ -878,26 +1022,46 @@ void UDreamGear::AdvanceFX(float Dt)
         if(Fx.Kind==F::Fog||Fx.Kind==F::Vapour)
         {
             const bool Cloud=Fx.Kind==F::Fog;
-            const float Expand=Cloud?.091f+Hermite(Life*3.48f)+Life*.66f:.246f+Hermite(Life*1.51f)*.88f;
-            const float Density=Cloud?.814f*Hermite(Life*5.9f)*Hermite((1-Life)*2.69f):
+            const bool Fire=Fx.Selector==Pulse;
+            const float Expand=Cloud?.18f+Hermite(Fx.Age*.77f)*.91f+.15f*Life:
+                Fire?.19f+Hermite(Life*3.81f)*.83f+Life*.47f:.246f+Hermite(Life*1.51f)*.88f;
+            const float Density=Cloud?1.53f*Hermite(Fx.Age*2.f)*Hermite((Fx.Duration-Fx.Age)/3.6f):
+                Fire?2.16f*Hermite((1-Life)*1.58f):
                 (Fx.Selector==Empty?.768f:.439f)*Hermite(Life*10.f)*(1.f-Life)*(1.f-Life);
+            if(Fire&&Fx.Tint.IsValid())
+            {
+                const float Heat=1.f-Hermite(Life*2.19f);
+                const float Bright=Heat*Heat;
+                Fx.Tint->SetVectorParameterValue(TEXT("Dye"),FLinearColor(.072f+Bright*32.f,
+                    .061f+Bright*Heat*6.3f,.053f+Bright*Bright*.48f));
+            }
             Part->SetWorldScale3D(FVector(1.126,.965,Cloud?.97:.852)*(Fx.Factor*Expand));
             Gain(Fx.Tint.Get(),Density);
-            const FVector DriftSide(Cloud?2.61*Fx.Age*Fx.Age:0.,FMath::Sin(Fx.Age*3.)*Fx.Factor*.05,0.);
-            Part->SetWorldLocation(Fx.Origin+Fx.Speed*(Fx.Age/(1+Life*.895f))+DriftSide);
+            const FVector DriftSide=Cloud?FVector(13.*FMath::Sin(Fx.Age*.81),16.*FMath::Sin(Fx.Age*.63),9.*FMath::Sin(Fx.Age)):
+                FVector(0.,FMath::Sin(Fx.Age*3.)*Fx.Factor*.05,0.);
+            const float Travel=Cloud?1.f-FMath::Exp(-Fx.Age*1.52f):Fx.Age/(1+Life*.895f);
+            Part->SetWorldLocation(Fx.Origin+Fx.Speed*Travel+DriftSide);
             Part->AddLocalRotation(FRotator(1.62*Dt,(Cloud?8.1:41.)*Dt,0.));
+            // Only the dense interior of a smoke grenade irritates the eyes.
+            // Exclude muzzle vapour, the wispy edge and clouds behind a wall.
+            if(Cloud&&!InSmoke&&Density>.18f&&
+                Part->GetComponentTransform().InverseTransformPosition(EyeAt).SizeSquared()<.91*.91)
+            {
+                const FCollisionQueryParams Query(SCENE_QUERY_STAT(DreamSmokeCover),false,Carrier);
+                InSmoke=!GetWorld()->LineTraceTestByChannel(EyeAt,Fx.Origin,ECC_Visibility,Query);
+            }
             continue;
         }
         if(Fx.Kind==F::Ring)
         {
             Part->SetWorldScale3D(FVector(Fx.Factor*(1.-(1.-Life)*(1.-Life))));
-            Gain(Fx.Tint.Get(),.74f*Hermite((1.f-Life)*1.423f));
+            Gain(Fx.Tint.Get(),.16f*Hermite((1.f-Life)*1.423f));
             continue;
         }
         if(Fx.Kind==F::Wave)
         {
             Part->SetWorldScale3D(FVector(262.f*(1-(1-Life)*(1-Life))));
-            Gain(Fx.Tint.Get(),(1-Life)*(1-Life)*1.58f);continue;
+            Gain(Fx.Tint.Get(),(1-Life)*(1-Life)*.66f);continue;
         }
         if(Fx.Kind==F::Casing)
         {
@@ -932,10 +1096,14 @@ void UDreamGear::AdvanceFX(float Dt)
             Fx.Speed.Z-=690*Dt;
             Part->AddWorldOffset(Fx.Speed*Dt);
             Part->SetWorldRotation(Fx.Speed.Rotation());
-            Part->SetWorldScale3D(FVector(3.67,1.27,1.27)*(Fx.Factor*(1-Life)*(1-Life)*1.55));
-            Gain(Fx.Tint.Get(),2.114f*(1-Life));
+            const bool Hot=Fx.Selector==Pulse;
+            const FVector Size=Hot?FVector(6.3,1.75,1.75):FVector(3.67,1.27,1.27)*(1-Life);
+            Part->SetWorldScale3D(Size*(Fx.Factor*(1-Life)*1.55));
+            Gain(Fx.Tint.Get(),(Hot?6.7f:2.114f)*(1-Life));
         }
     }
+    // Re-entry refreshes one veil. Overlaps never stack or extend its duration.
+    SmokeBlind=InSmoke?SmokeOpacity:FMath::Max(0.f,SmokeBlind-Dt*(SmokeOpacity/SmokeRecovery));
     for(const auto& Event:Bursts)Burst(Event.At,Event.Kind,Event.Session);
 }
 

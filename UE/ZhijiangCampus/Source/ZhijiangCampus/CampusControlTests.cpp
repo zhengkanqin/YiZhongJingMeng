@@ -6,6 +6,9 @@
 #include "DreamGear.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "InputKeyEventArgs.h"
 #include "Engine/World.h"
@@ -18,7 +21,8 @@ void ACampusGuide::ControlStage(int Stage)
 {
     using namespace DreamGear;
     if(Page==ECampusPage::Exam)EndExam();
-    const bool Room=Stage==687||Stage==695||Stage==696||Stage==700||(Stage>=732&&Stage!=736);
+    const bool Room=Stage==687||Stage==695||Stage==696||Stage==700||(Stage>=732&&Stage<=742&&Stage!=736)||
+        Stage==747||(Stage>=757&&Stage<=759);
     Visit(Room?2:3);
     if(Room)Walker->Place(CampusRooms::Rooms[0].Local(0.,-3.05,.936),FRotator(-14,0,0));
     else Walker->Place(FVector(-2310,-21140,99.08),FRotator(-3,12,0));
@@ -53,6 +57,57 @@ void ACampusGuide::ControlStage(int Stage)
     if(Stage>=716&&Stage<=721)Slot=Broom+(Stage-716)%3;
     if(Stage>=722&&Stage<=724)Slot=Broom+Stage-722;
     if(Stage>=725&&Stage<=729)Slot=Stage==727?Mist:Pulse;
+    if(Stage>=742&&Stage<=748)
+    {
+        constexpr int Kit[]={Torch,Cloak,Empty,Vault,Swift,Veil,Veil};
+        Slot=Kit[Stage-742];
+        TimeLight(Stage==742?3:2);
+        if(bLights==(Stage==742))SwitchLamps();
+        Waypoint=0;
+        if(Stage==747&&Doors&&Doors->DoorCount())
+        {
+            // Aim through one leaf, away from the centre seam. Start outside its swing.
+            const FVector N=Doors->Inward(0),Base=Doors->Threshold(0);
+            Walker->Place(Base-N*93.+FVector::CrossProduct(FVector::UpVector,N)*26.+FVector(0,0,92),N.Rotation());
+            if(Doors->IsOpen(0))Doors->Use({FCampusInteraction::Door,Base,0});
+            Doors->Update(.55f);
+        }
+        QAStart=Walker->GetActorLocation();
+        if(Stage==748)Walker->TeleportTo(QAStart+FVector(0,0,160),Walker->GetActorRotation(),false,true);
+    }
+    if(Stage>=757&&Stage<=759)
+    {
+        Slot=Veil;
+        Waypoint=0;
+        const auto& First=CampusRooms::Rooms[0];
+        // Wen Ying 101. Cross the corridor facade between doorways, then
+        // the wall shared with 102 next to the board. No test geometry.
+        if(Stage==757)Walker->Place(First.Local(6.05,0.,.92),FRotator(0,-90,0));
+        if(Stage==758)Walker->Place(First.Local(4.25,5.,.936),FRotator::ZeroRotator);
+        if(Stage==759)Walker->Place(First.Local(4.35,0.,.936),FRotator::ZeroRotator);
+        QAStart=Walker->GetActorLocation();
+    }
+    if(Stage>=749&&Stage<=756)
+    {
+        constexpr int Kit[]={Mist,Mist,Rook,Sword,Pulse,Empty,Kite,Dusk};
+        Slot=Kit[Stage-749];
+        Waypoint=0;
+        TimeLight(Stage==755?3:2);
+        if(Stage<=753)SetControlRotation(FRotator(Stage==753?-32.:Stage==751?-56.:-84.,12,0));
+        if(Stage==754||Stage==755)
+        {
+            Walker->Place(CampusRooms::Rooms[0].Local(1.03,-3.93,.936),FRotator(-42,0,0));
+            if(bLights==(Stage==755))SwitchLamps();
+        }
+    }
+    if(Stage>=760&&Stage<=766)
+    {
+        Waypoint=0;
+        TimeLight(2);
+        if(Stage==762||Stage==763)Slot=Stage==762?Mist:Pulse;
+        if(Stage==764){Slot=Mist;SetControlRotation(FRotator(-86,0,0));}
+        if(Stage==765)Slot=Dusk;
+    }
     if(Stage==705)
     {
         G->Practice();G->Practice();
@@ -66,7 +121,7 @@ void ACampusGuide::ControlStage(int Stage)
         ExamFrame(ExamDesk::SitDuration);
     }
     if(Stage==736)TimeLight(2);
-    if(Stage>=737&&Doors&&Doors->DoorCount()>0)
+    if(Stage>=737&&Stage<=741&&Doors&&Doors->DoorCount()>0)
     {
         const bool Switch=Stage==737||Stage==738||Stage==741;
         TimeLight(Switch?3:2);
@@ -172,7 +227,7 @@ void ACampusGuide::ControlTick(int Stage,int Frames)
         case 709:if(TourFrames==3)Walker->TakeDamage(42.f,FDamageEvent(),this,nullptr);break;
         case 710:Key(EKeys::C);Key(EKeys::Z,14);Key(EKeys::C,32);Key(EKeys::C,46);break;
         case 711:Key(EKeys::Tab);Key(EKeys::Two,11);Key(EKeys::Tab,20);Key(EKeys::X,23);Key(EKeys::Two,40);break;
-        case 712:Key(EKeys::Tab);break;
+        case 712:Key(EKeys::Tab);Key(EKeys::MouseScrollDown,15);break;
         case 713:Key(EKeys::M);Key(EKeys::Right,11);Key(EKeys::Enter,18);break;
         case 714:
             if(TourFrames==2)
@@ -206,6 +261,187 @@ void ACampusGuide::ControlTick(int Stage,int Frames)
         case 739:case 740:
             if(Doors&&Doors->DoorCount()>0&&(TourFrames!=4||Doors->IsOpen(0)==(Stage==739)))Key(EKeys::E);
             break;
+        case 742:
+            Key(EKeys::LeftMouseButton);
+            Key(EKeys::L,13);Key(EKeys::L,24);
+            if(TourFrames==10&&G->TorchOn())Waypoint=1;
+            if(TourFrames==19&&Waypoint==1&&!G->TorchOn())Waypoint=2;
+            break;
+        case 743:
+            Key(EKeys::LeftMouseButton);Key(EKeys::LeftMouseButton,24);
+            if(TourFrames==15&&G->IsInvisible()&&Walker->GetMesh()->bHiddenInGame)
+            {
+                G->Select(Kite,true);
+                // Let both the cloak and cooldown expire during a weapon swap.
+                for(int J=0;J<143;++J)G->Update(.1f,this,false,bSound,82,false);
+                if(!G->IsInvisible()&&!Walker->GetMesh()->bHiddenInGame&&G->ContactOK())Waypoint=1;
+                G->Select(Cloak,true);
+            }
+            break;
+        case 744:
+        {
+            const auto* Move=Walker->GetCharacterMovement();
+            Key(EKeys::LeftShift,8,18);Key(EKeys::SpaceBar,9,13);
+            if(TourFrames==6&&Move->MaxWalkSpeed==340.f&&Move->JumpZVelocity==385.f)Waypoint=1;
+            if(Waypoint==1&&Move->IsFalling()&&Move->MaxWalkSpeed==660.f)Waypoint=2;
+            if(Waypoint==2&&Walker->GetActorLocation().Z>QAStart.Z+45.)Waypoint=3;
+            break;
+        }
+        case 745:
+        {
+            Key(EKeys::LeftMouseButton);Key(EKeys::SpaceBar,10,14);
+            const auto* Move=Walker->GetCharacterMovement();
+            if(Waypoint==0&&Move->IsFalling()&&Move->JumpZVelocity>1450.f&&
+                Walker->GetActorLocation().Z>QAStart.Z+800.&&G->Remaining[Vault]>0)
+            {
+                // Force only the timer across zero. Gravity and contact run in the world.
+                G->Remaining[Vault]=.005f;
+                Waypoint=1;
+            }
+            const FDamageEvent Fall(UCampusFallDamage::StaticClass());
+            if(Waypoint==1&&Move->IsFalling()&&Move->Velocity.Z<-90.&&G->Remaining[Vault]==0&&G->ProtectsLanding())
+            {
+                if(Walker->TakeDamage(31.f,Fall,this,nullptr)==0.f&&
+                    Walker->TakeDamage(4.f,FDamageEvent(),this,nullptr)>0.f)Waypoint=2;
+            }
+            if(Waypoint==2&&Move->IsMovingOnGround()&&!G->ProtectsLanding()&&Walker->TakeDamage(3.f,Fall,this,nullptr)>0.f)
+                Waypoint=3;
+            break;
+        }
+        case 746:
+            Key(EKeys::LeftMouseButton);
+            Key(EKeys::W,11,Frames-3);Key(EKeys::LeftShift,11,Frames-3);
+            if(TourFrames==9&&Walker->GetCharacterMovement()->MaxWalkSpeed>700.f)Waypoint=1;
+            if(Waypoint==1&&Walker->GetVelocity().Size2D()>1200.)Waypoint=2;
+            break;
+        case 747:
+        {
+            Key(EKeys::W,4,46);
+            Key(EKeys::LeftMouseButton,35);Key(EKeys::LeftMouseButton,52);
+            if(!Doors||!Doors->DoorCount()||Doors->IsOpen(0)||!Walker->GetActorEnableCollision())break;
+            const double Offset=FVector::DotProduct(Walker->GetActorLocation()-Doors->Threshold(0),Doors->Inward(0));
+            if(Waypoint==0&&!G->IsPhasing()&&Offset>-40.&&Offset<-28.)Waypoint=1;
+            if(Waypoint==1&&G->IsPhasing()&&Offset>28.)Waypoint=2;
+            break;
+        }
+        case 748:
+            Key(EKeys::LeftMouseButton);
+            if(G->IsPhasing()&&Walker->GetCharacterMovement()->IsFalling()&&Walker->GetVelocity().Z<-120.
+                &&Walker->GetActorEnableCollision())Waypoint=1;
+            break;
+        case 757:case 758:
+        {
+            Key(EKeys::W,4,53);
+            Key(EKeys::LeftMouseButton,43);Key(EKeys::LeftMouseButton,60);
+            const FVector Direction=Stage==757?FVector(0,-1,0):FVector::ForwardVector;
+            const double Travel=(Walker->GetActorLocation()-QAStart).Dot(Direction);
+            // The same continuous movement must first be blocked, then pass.
+            if(TourFrames==42&&!G->IsPhasing())
+            {
+                TestWallContact=Travel;
+                FHitResult Face;
+                const auto P=Walker->GetActorLocation();
+                // Measure the actual blocking surface, including the facade's relief.
+                if(Travel>1.&&GetWorld()->LineTraceSingleByChannel(Face,P,P+Direction*54.,ECC_Pawn,
+                    FCollisionQueryParams(SCENE_QUERY_STAT(WallContact),false,Walker))&&
+                    Face.ImpactNormal.Dot(Direction)<-.9&&FMath::Abs(Walker->GetVelocity().Dot(Direction))<25.)Waypoint=1;
+            }
+            if(Waypoint==1&&G->IsPhasing()&&Travel-TestWallContact>56.&&Walker->GetActorEnableCollision())Waypoint=2;
+            break;
+        }
+        case 759:
+        {
+            if(TourFrames==3)G->CastRune(Vault);
+            Key(EKeys::LeftMouseButton);Key(EKeys::SpaceBar,10,14);
+            const double Height=Walker->GetActorLocation().Z-QAStart.Z;
+            const auto* Move=Walker->GetCharacterMovement();
+            if(Height>195.||!Walker->GetActorEnableCollision())Waypoint=-1;
+            if(Waypoint==0&&G->IsPhasing()&&Move->IsFalling()&&Move->Velocity.Z>1100.)Waypoint=1;
+            if(Waypoint==1&&Height>116.&&Move->Velocity.Z<=0.)Waypoint=2;
+            break;
+        }
+        case 749:case 750:
+            // Throw at our feet, let the plume expand, then walk out of its range.
+            if(TourFrames==8)
+            {
+                G->Trigger(true,true);G->Trigger(false,false);
+                for(int J=0;J<37;++J)G->Update(.1f,this,false,bSound,82,false);
+                if(G->CountFX(FDreamDebris::Fog)>0&&G->SmokeBlind==.98f)Waypoint=1;
+                Walker->Place(Walker->GetActorLocation()-FVector(1300,0,0),FRotator(-4.,0,0));
+            }
+            if(Stage==750&&TourFrames==9&&Waypoint==1)
+            {
+                for(int J=0;J<50;++J)G->Update(.1f,this,false,bSound,82,false);
+                if(FMath::IsNearlyEqual(G->SmokeBlind,.49f,.003f))Waypoint=2;
+                for(int J=0;J<50;++J)G->Update(.1f,this,false,bSound,82,false);
+                if(Waypoint==2&&G->SmokeBlind<.0001f)Waypoint=3;
+            }
+            break;
+        case 751:Key(EKeys::LeftMouseButton,11);break;
+        case 752:
+            Key(EKeys::RightMouseButton,7);
+            if(G->HeavySwing()&&G->CanSprint()&&G->SpeedFactor()>.99f)Waypoint=1;
+            break;
+        case 753:
+            if(TourFrames==Frames-16)
+            {
+                G->Trigger(true,true);G->Trigger(false,false);
+                for(int J=0;J<18;++J)G->Update(.1f,this,false,bSound,82,false);
+            }
+            break;
+        case 755:Key(EKeys::L);break;
+        case 756:
+            Key(EKeys::RightMouseButton,4,39);
+            if(TourFrames==36&&G->ThroughScope()&&Walker->Lens->FieldOfView<13.f)Waypoint=1;
+            break;
+        case 760:case 761:
+            Key(EKeys::Escape);Key(EKeys::MouseScrollDown,9);
+            if(TourFrames==13&&Page==ECampusPage::Guide&&Choice==0)Waypoint=1;
+            Key(EKeys::F,16);Key(EKeys::Down,20);
+            if(Stage==760)break;
+            Key(EKeys::Enter,24);Key(EKeys::E,28);Key(EKeys::Enter,32);Key(EKeys::L,36);
+            if(TourFrames==41&&Waypoint==1&&bBindings&&!bListening)
+            {
+                CustomKeys.Reset();LoadBook();
+                if(KeyFor(EKeys::E)==EKeys::L&&KeyFor(EKeys::L)==EKeys::E)Waypoint=2;
+            }
+            Key(EKeys::Escape,44);Key(EKeys::Escape,48);Key(EKeys::E,52);
+            if(TourFrames==57)
+            {
+                if(Waypoint==2&&G->TorchOn())Waypoint=3;
+                CustomKeys.Reset();SaveBook();
+            }
+            break;
+        case 762:case 763:
+            Key(Stage==762?EKeys::LeftMouseButton:EKeys::RightMouseButton,4,Frames);
+            if(TourFrames==10){TestThrowRange.X=G->ForecastRange();Waypoint=1;}
+            if(TourFrames==34&&Waypoint==1&&G->ForecastRange()>TestThrowRange.X*1.6)
+                {TestThrowRange.Y=G->ForecastRange();Waypoint=2;}
+            if(TourFrames==67&&Waypoint==2&&G->ForecastRange()>TestThrowRange.Y*1.35)
+                {TestThrowRange.Z=G->ForecastRange();Waypoint=3;}
+            break;
+        case 764:
+            if(TourFrames==8)
+            {
+                const FVector P=Walker->GetActorLocation();
+                G->Trigger(true,true);G->Trigger(false,false);
+                for(int J=0;J<39;++J)G->Update(.1f,this,false,bSound,82,false);
+                Walker->Place(P-FVector(420,0,0),FRotator::ZeroRotator);
+                for(int J=0;J<112;++J)G->Update(.1f,this,false,bSound,82,false);
+                if(G->SmokeBlind==.98f&&G->CountFX(FDreamDebris::Fog)>=28)Waypoint=1;
+            }
+            break;
+        case 765:
+            Key(EKeys::RightMouseButton,4,25);
+            if(TourFrames==23&&G->ThroughScope()){G->Select(Sword,true);Waypoint=1;}
+            break;
+        case 766:
+            Key(EKeys::Escape);Key(EKeys::LeftMouseButton,11);
+            Key(EKeys::Q,16);Key(EKeys::LeftMouseButton,21);Key(EKeys::J,26);
+            if(TourFrames==32&&bBindings&&BindingGroup==2&&!bListening&&KeyFor(EKeys::LeftMouseButton)==EKeys::J)Waypoint=1;
+            Key(EKeys::Delete,35);Key(EKeys::Enter,40);
+            if(TourFrames==45&&Waypoint==1&&CustomKeys.IsEmpty()&&!bConfirmDefaults)Waypoint=2;
+            break;
     }
 }
 bool ACampusGuide::ControlAudit(int Stage) const
@@ -229,6 +465,12 @@ bool ACampusGuide::ControlAudit(int Stage) const
     if(Stage==690)return bFree&&!Low&&!G->Active()&&G->Selected==Reed&&TestJolt<13.f;
     if(Stage==707)return Page==ECampusPage::Album&&bMapMode&&bHideWorld&&!G->Active();
     if(Stage==715)return Page==ECampusPage::Album&&bMapMode&&Choice==19;
+    if(Stage==760)return Page==ECampusPage::Guide&&Choice==7&&!bBindings&&Waypoint==1;
+    if(Stage==766)return Page==ECampusPage::Guide&&bBindings&&BindingGroup==2&&Waypoint==2;
+    if((Stage>=742&&Stage<=748)||(Stage>=757&&Stage<=759))
+        UE_LOG(LogTemp,Display,TEXT("MOTION_QA %d checkpoint=%d delta=%s torch=%d cloak=%d vault=%d phase=%d hp=%.1f"),
+            Stage,Waypoint,*(Walker->GetActorLocation()-QAStart).ToString(),int(G->TorchOn()),int(G->IsInvisible()),
+            int(G->ProtectsLanding()),int(G->IsPhasing()),G->Health);
     if(!G->Active()||Page!=ECampusPage::Walk||!G->CheckMeshes()||bFree)return false;
     if(Stage<=673)return G->Selected==Stage-669&&G->StableHold()&&!G->Changing();
     switch(Stage)
@@ -238,7 +480,8 @@ bool ACampusGuide::ControlAudit(int Stage) const
         case 676:return !G->bWheel&&G->Aim<.1f;
         case 677:return Shots==1;
         case 678:return Shots>=4&&Shots<=6;
-        case 679:return G->Aim>.99f&&G->SightError()<.1f&&Walker->Lens->FieldOfView<28.f;
+        case 679:return G->ThroughScope()&&G->SightError()<.1f&&FMath::IsNearlyEqual(
+            FMath::Tan(FMath::DegreesToRadians(Zoom*.5f))/FMath::Tan(FMath::DegreesToRadians(Walker->Lens->FieldOfView*.5f)),8.f,.015f);
         case 680:return G->ReloadLeft<=0&&G->Ammo[Reed]==Item(Reed).Capacity;
         case 681:return !G->ReloadLeft&&G->Selected==Rook&&G->Ammo[Reed]==7;
         case 682:return G->Selected==Empty&&!G->Changing();
@@ -280,7 +523,7 @@ bool ACampusGuide::ControlAudit(int Stage) const
         case 727:case 728:return Throws==1&&!G->CountFX(FDreamDebris::Canister)&&!G->ForecastVisible()&&G->ForecastError()<1.;
         case 729:return !Throws&&!G->bWheel&&!G->ForecastVisible()&&G->Charge()==0;
         case 730:case 731:return Zoom==82.f&&FMath::IsNearlyEqual(Walker->Lens->FieldOfView,82.f,.1f)&&
-            G->Selected==(Stage==730?Dusk:Kite)&&!G->Changing();
+            G->Selected==Reed&&!G->Changing();
         case 735:return Study==EStudyPhase::Away&&!ExamCover&&!ExamSheet&&AtDesk()&&Zoom==82.f;
         case 736:return TimeOfDay==3;
         case 737:case 738:case 741:return TimeOfDay==3&&bLights&&Doors&&Doors->DoorCount()>0&&Doors->LastUseWasLight()&&
@@ -291,6 +534,80 @@ bool ACampusGuide::ControlAudit(int Stage) const
             const FVector Base=Doors->Threshold(0)+FVector(4,0,108),N=Doors->Inward(0);
             const FCollisionQueryParams Query(SCENE_QUERY_STAT(DoorPassage),false,Walker);
             return GetWorld()->LineTraceTestByChannel(Base-N*70,Base+N*70,ECC_Pawn,Query)==(Stage==739);
+        }
+        case 742:
+        {
+            const auto* Light=Walker->FindComponentByClass<USpotLightComponent>();
+            return Waypoint==2&&G->Selected==Torch&&G->StableHold()&&G->TorchOn()&&TimeOfDay==3&&!bLights&&
+                Light&&Light->IsVisible()&&Light->Intensity>0&&Light->GetForwardVector().Dot(GetControlRotation().Vector())>.99;
+        }
+        case 743:
+        {
+            if(Waypoint!=1||G->Selected!=Cloak||!G->IsInvisible()||!Walker->GetMesh()->bHiddenInGame||G->Energy!=2)return false;
+            TInlineComponentArray<UStaticMeshComponent*> Parts(Walker.Get());
+            const auto* Glove=DreamGear::Mesh(TEXT("CharmGlove"));
+            const auto* Paper=DreamGear::Mesh(Item(Cloak).Mesh);
+            if(!Glove||!Paper)return false;
+            bool HiddenHand=false,VisiblePaper=false;
+            for(const auto* Part:Parts)
+            {
+                if(Part->GetStaticMesh()==Glove&&Part->bHiddenInGame)HiddenHand=true;
+                if(Part->IsVisible()&&!Part->bHiddenInGame&&Part->GetStaticMesh()==Paper)VisiblePaper=true;
+            }
+            return HiddenHand&&VisiblePaper;
+        }
+        case 744:return Waypoint==3&&Ground&&Walker->GetCharacterMovement()->MaxWalkSpeed==340.f;
+        case 745:return Waypoint==3&&Ground&&G->Health>=93.f&&G->Health<94.f&&!G->ProtectsLanding()&&
+            Walker->GetCharacterMovement()->JumpZVelocity==385.f;
+        case 746:return Waypoint==2&&Ground&&G->Remaining[Swift]>0&&G->SpeedFactor()>2.f&&
+            FVector::Dist2D(QAStart,Walker->GetActorLocation())>300.;
+        case 747:
+        {
+            if(Waypoint!=2||!Doors||!Doors->DoorCount()||Doors->IsOpen(0)||G->IsPhasing()||!Ground||
+                !Walker->GetActorEnableCollision()||G->Cooldown[Veil]<=0)return false;
+            const FVector N=Doors->Inward(0),Here=Walker->GetActorLocation();
+            const FCollisionQueryParams Q(SCENE_QUERY_STAT(ClosedDoorPass),false,Walker);
+            return (Here-Doors->Threshold(0)).Dot(N)>28.&&
+                GetWorld()->LineTraceTestByChannel(QAStart,QAStart+N*160.,ECC_Pawn,Q)&&
+                !GetWorld()->OverlapBlockingTestByChannel(Here,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(28.f,89.f),Q);
+        }
+        case 748:return Waypoint==1&&Ground&&G->IsPhasing()&&Walker->GetActorEnableCollision()&&
+            TestEyeHeight-TestLowest>130.f&&FMath::Abs(Walker->GetActorLocation().Z-QAStart.Z)<12.;
+        case 757:case 758:
+        {
+            const FVector Here=Walker->GetActorLocation();
+            if(Waypoint!=2||!Ground||G->IsPhasing()||G->Cooldown[Veil]<=0||!Walker->GetActorEnableCollision()
+                ||FMath::Abs(Here.Z-QAStart.Z)>4.||FVector::Dist2D(Here,QAStart)>260.)return false;
+            const FCollisionQueryParams Q(SCENE_QUERY_STAT(CampusWallPass),false,Walker);
+            const FVector Height(0,0,42);
+            const int Room=CampusRooms::Find(Here);
+            if(Room==INDEX_NONE||CampusRooms::Rooms[Room].Building!=0||
+                CampusRooms::Rooms[Room].Number!=(Stage==757?101:102))return false;
+            // Both the upper and lower portions of the wall still block rays.
+            return GetWorld()->LineTraceTestByChannel(QAStart+Height,Here+Height,ECC_Pawn,Q)&&
+                GetWorld()->LineTraceTestByChannel(QAStart-Height,Here-Height,ECC_Pawn,Q)&&
+                !GetWorld()->OverlapBlockingTestByChannel(Here,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(28.f,89.f),Q);
+        }
+        case 759:return Waypoint==2&&Ground&&G->IsPhasing()&&G->ProtectsLanding()&&G->Health==100.f&&
+            FVector::Dist(Walker->GetActorLocation(),QAStart)<4.;
+        case 749:return Throws==1&&Waypoint==1&&G->SmokeBlind>.7f&&G->SmokeBlind<.98f;
+        case 750:return Throws==1&&Waypoint==3&&G->SmokeBlind==0;
+        case 751:return Shots==1&&G->CountFX(FDreamDebris::Mark)>0&&G->SmokeBlind==0;
+        case 752:return Waypoint==1&&G->CountFX(FDreamDebris::Slash)>0;
+        case 753:return Throws==1&&G->CountFX(FDreamDebris::Scorch)>0&&G->CountFX(FDreamDebris::Wave)>0;
+        case 754:return FindInteraction().Kind==FCampusInteraction::Desk;
+        case 755:return G->TorchOn()&&G->Selected==Kite&&G->StableHold();
+        case 756:return Waypoint==1&&!G->ThroughScope()&&G->ContactOK()&&Walker->Lens->FieldOfView>81.f;
+        case 761:return Waypoint==3&&CustomKeys.IsEmpty()&&G->TorchOn();
+        case 762:case 763:return Waypoint==3&&G->ForecastVisible()&&G->HighToss()==(Stage==763);
+        case 764:return Waypoint==1&&G->SmokeBlind==.98f;
+        case 765:
+        {
+            if(Waypoint!=1||G->Selected!=Sword||!G->StableHold())return false;
+            TInlineComponentArray<UStaticMeshComponent*> Parts(Walker.Get());
+            const auto* Glove=DreamGear::Mesh(TEXT("MeleeGlove"));
+            for(const auto* Part:Parts)if(Part->GetStaticMesh()==Glove&&Part->IsVisible()&&!Part->bHiddenInGame)return true;
+            return false;
         }
     }
     return false;

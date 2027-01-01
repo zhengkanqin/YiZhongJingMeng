@@ -1,4 +1,5 @@
 #include "CampusGuide.h"
+#include "CampusHud.h"
 #include "CampusWalker.h"
 #include "CampusRooms.h"
 #include "ExamDesk.h"
@@ -6,6 +7,8 @@
 
 #include "InputKeyEventArgs.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/StaticMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
 void ACampusGuide::PaperStage(int Stage)
@@ -83,12 +86,56 @@ bool ACampusGuide::PaperAudit(int Stage) const
     using namespace DreamExam;
     const auto* G=Walker->Gear.Get();
     const auto OnFoot=Page==ECampusPage::Walk&&!ExamSheet&&!ExamHand&&!ExamPen&&!ExamPrint&&!bExamDone&&Walker->GetActorEnableCollision()&&G&&G->Active();
-    if(Stage==572||Stage==575||Stage==579)return OnFoot;
+    if(Stage==572||Stage==575||Stage==579)return OnFoot&&FMath::IsNearlyEqual(Walker->Lens->AspectRatio,SavedDeskAspect);
     if(Stage==599)return OnFoot&&G->Selected==DreamGear::Reed&&G->Ammo[DreamGear::Reed]==9
         &&FMath::IsNearlyEqual(float(GetControlRotation().GetNormalized().Pitch),-14.f,.02f)&&
         FMath::IsNearlyEqual(Walker->Lens->FieldOfView,Zoom,.3f)&&Walker->GetCharacterMovement()->IsMovingOnGround();
     if(Page!=ECampusPage::Exam||!ExamSheet||!ExamHand||!ExamPen||!ExamPrint||!bPaperPrinted||!G||G->Active()||!Walker->GetActorEnableCollision()
         ||ExamQuestions.Num()!=Count||ExamQuestions.Last().Correct!=2)return false;
+    if(ExamHand->GetAttachParent()!=ExamPen.Get()||!ExamHand->GetRelativeTransform().Equals(FTransform::Identity,.001)
+        ||ExamPen->GetRelativeTransform().ContainsNaN())return false;
+    if(Stage==573||Stage==574)
+    {
+        // Drive the inverse hit test from Unreal's rendered camera, independently
+        // of the synthetic pointer in TestPointer. Include the edges of every
+        // printed button and tab, both before and after grading.
+        const auto* Overlay=Cast<ACampusHud>(GetHUD());
+        int32 W=0,H=0;
+        GetViewportSize(W,H);
+        if(!PlayerCameraManager||!Overlay||Overlay->PaperZones.IsEmpty()||W<=0||H<=0)return false;
+        const FMinimalViewInfo& View=PlayerCameraManager->GetCameraCacheView();
+        for(const auto& Zone:Overlay->PaperZones)
+        {
+            const FVector2D Pad(4.,4.);
+            for(const FVector2D UV:{Zone.Bounds.GetCenter(),Zone.Bounds.Min+Pad,Zone.Bounds.Max-Pad})
+            {
+                const FVector World=ExamSheet->GetComponentTransform().TransformPosition(ExamDesk::OnPage(UV.X,UV.Y));
+                FVector2D Px;
+                if(!ProjectWorldLocationToScreen(View.TransformWorldToFirstPerson(World,false),Px,true))return false;
+                const auto At=ExamDesk::Unproject(ExamSheet->GetRelativeTransform(),W,H,Px.X,Px.Y);
+                if(ExamDesk::ActionAt(Overlay->PaperZones,At)!=Zone.Id||(UV-At).Size()>1.5)
+                {
+                    UE_LOG(LogTemp,Error,TEXT("Paper projection %dx%d action %d requested %s received %s"),
+                        W,H,Zone.Id,*UV.ToString(),*At.ToString());
+                    return false;
+                }
+            }
+        }
+        const auto Rest=ExamDesk::RestPose();
+        for(int Row=0;Row<4;Row++)
+        {
+            const auto Interrupted=ExamDesk::WritePose(Rest,(Row+2)%4,.27f);
+            if(!ExamDesk::WritePose(Interrupted,Row,ExamDesk::StrokeTime).Equals(Interrupted,.001)
+                ||!ExamDesk::WritePose(Interrupted,Row,0.f).Equals(Rest,.001))return false;
+            for(float T:{.05f,.31f,.77f,.99f})
+            {
+                const float Left=ExamDesk::StrokeTime-FMath::Lerp(ExamDesk::TouchAt,ExamDesk::LiftAt,T);
+                const FVector2D Mark=ExamDesk::Mark(Row,T);
+                const auto Nib=ExamDesk::WritePose(Interrupted,Row,Left).GetLocation();
+                if(!Nib.Equals(ExamDesk::OnPage(Mark.X,Mark.Y,.018),.002))return false;
+            }
+        }
+    }
     switch(Stage)
     {
         case 570:return !bExamDone;

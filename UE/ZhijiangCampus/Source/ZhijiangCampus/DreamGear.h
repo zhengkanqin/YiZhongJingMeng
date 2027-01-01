@@ -6,6 +6,7 @@
 class ACharacter;
 class UCameraComponent;
 class UPointLightComponent;
+class USpotLightComponent;
 class UStaticMeshComponent;
 class UStaticMesh;
 class UInstancedStaticMeshComponent;
@@ -22,7 +23,11 @@ namespace DreamGear
         Piece, Grip, Support, Magazine, Mechanism, Flame, SleeveRight, SleeveLeft,
         IndexFinger, LoadingGrip, ReleaseGrip, SealHalo, Thumb, TriggerLever, Feed, ViewPartCount
     };
-    enum ESlot : int32 { Empty, Kite, Rook, Reed, Dusk, Pulse, Mist, Ward, Swift, Vault, Veil, Broom, Racket, Sword, Count };
+    // Slot numbers are persisted in the album. Append new items after the old ones.
+    enum ESlot : int32 { Empty, Kite, Rook, Reed, Dusk, Pulse, Mist, Ward, Swift, Vault, Veil, Broom, Racket, Sword, Cloak, Torch, Count };
+    constexpr int BagRows=Count/2;
+    constexpr int Runes[]={Ward,Swift,Vault,Veil,Cloak};
+    constexpr float RuneDuration(int I){return I==Ward?11.f:I==Veil?6.f:12.f;}
     struct FItem
     {
         const TCHAR *Name,*Category,*Mesh,*Detail;
@@ -33,7 +38,7 @@ namespace DreamGear
     inline bool Gun(int I){return I>=Kite&&I<=Dusk;}
     inline bool Rifle(int I){return I==Reed||I==Dusk;}
     inline bool Throwable(int I){return I==Pulse||I==Mist;}
-    inline bool Rune(int I){return I>=Ward&&I<=Veil;}
+    inline bool Rune(int I){return (I>=Ward&&I<=Veil)||I==Cloak;}
     inline bool Melee(int I){return I>=Broom&&I<=Sword;}
     UStaticMesh* Mesh(const TCHAR* Name);
     UStaticMeshComponent* Prop(AActor* Owner,USceneComponent* Attach,const TCHAR* Name,bool bFirstPerson=false);
@@ -43,7 +48,7 @@ namespace DreamGear
 
 struct FDreamDebris
 {
-    enum EKind : uint8 { Casing,Mark,TargetHole,Canister,Fog,Wave,Shard,Ring,Vapour,Tracer,KindCount };
+    enum EKind : uint8 { Casing,Mark,TargetHole,Canister,Fog,Wave,Shard,Ring,Vapour,Tracer,Slash,Scorch,KindCount };
     EKind Kind=Shard;
     TWeakObjectPtr<UStaticMeshComponent> Mesh;
     TWeakObjectPtr<UMaterialInstanceDynamic> Tint;
@@ -51,6 +56,9 @@ struct FDreamDebris
     float Age=0,Duration=0,Factor=1;
     int Selector=0,PracticeId=0;
     int FlightStep=0;
+    TWeakObjectPtr<UInstancedStaticMeshComponent> Surface;
+    int Instance=INDEX_NONE;
+    FTransform LocalMark=FTransform::Identity;
 };
 
 UCLASS(ClassGroup=(Gameplay),meta=(BlueprintSpawnableComponent))
@@ -64,7 +72,6 @@ public:
     void Resume();
     void Select(int Slot,bool Instant=false);
     void Equip(int Slot);
-    void Cycle(int Direction);
     void Reload();
     void InspectItem();
     void Update(float Dt,APlayerController* Input,bool bMenu,bool bAudio,float BaseFov,bool bAcceptActions=true);
@@ -74,6 +81,11 @@ public:
     void Trigger(bool Pressed,bool Held,bool AltPressed=false,bool AltHeld=false);
     void CastRune(int Type);
     void ClearVeil();
+    void ToggleTorch();
+    bool TorchOn() const;
+    bool ThroughScope() const{return Selected==DreamGear::Dusk&&Aim>=.96f;}
+    bool IsInvisible() const{return Remaining[DreamGear::Cloak]>0;}
+    bool ProtectsLanding() const{return bVaultFlight||Remaining[DreamGear::Vault]>0;}
     void Practice();
     bool Absorb(float Damage);
     void TickResources(float Dt);
@@ -83,6 +95,7 @@ public:
     bool HeavySwing() const {return bHeavy&&MeleeSwing>0;}
     bool ForecastVisible() const;
     float ForecastHeight() const {return ArcPeak;}
+    double ForecastRange() const {return FVector::Dist2D(ArcEnd,GetOwner()->GetActorLocation());}
     double ForecastError() const {return FVector::Dist(LastBurstPoint,ArcEnd);}
     float HealthRatio() const { return FMath::Clamp(Health/100.f,0.f,1.f); }
     static constexpr int MaxEnergy=3;
@@ -98,7 +111,7 @@ public:
     float InspectTime() const{return Inspect;}
     float Clearance() const{return Wall;}
     bool Obstructed() const{return bBlocked||Wall>.88f;}
-    bool CanSprint() const{return !bAim&&Aim<.23f&&Stance<.16f&&ClockShot<=0&&ReloadLeft<=0&&Inspect<=0&&Recovery<=0&&Thrown<=0&&MeleeSwing<=0;}
+    bool CanSprint() const{return !bAim&&Aim<.23f&&Stance<.16f&&ClockShot<=0&&ReloadLeft<=0&&Inspect<=0&&Recovery<=0&&Thrown<=0;}
     float ViewFov() const;
     bool TargetUp() const{return Target!=nullptr;}
     float SpeedFactor() const;
@@ -108,6 +121,11 @@ public:
     void AssignQuick(int Index,int Slot);
     float Remaining[DreamGear::Count]={},Cooldown[DreamGear::Count]={};
     float Aim=0,ReloadLeft=0,DrawLeft=0,HitFlash=0,Spread=0,ShieldFlash=0,PulseFlash=0;
+    // Half-strength vision wash applied when the player crosses a Mist cloud.
+    // It decays at 0.1 per second, reaching zero five seconds after exit.
+    static constexpr float SmokeOpacity=.98f;
+    static constexpr float SmokeRecovery=10.f;
+    float SmokeBlind=0.f;
     int Score=0,Shots=0,LastPoints=0,Hits=0;
     float LastResult=0;
     void SetWheel(bool Open);
@@ -136,6 +154,11 @@ private:
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> DotTint;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> TrailTint;
     UPROPERTY(Transient) TObjectPtr<UPointLightComponent> Flash;
+    UPROPERTY(Transient) TObjectPtr<UPointLightComponent> BurstLight;
+    float BurstGlow=0.f;
+    UPROPERTY(Transient) TObjectPtr<USpotLightComponent> Beam;
+    UPROPERTY(Transient) TObjectPtr<UPointLightComponent> BeamBounce;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> LampTint;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Target;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Shell;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Lattice;
@@ -155,13 +178,14 @@ private:
     TArray<FDreamDebris> Debris;
     FRandomStream Stream{4138};
     FRandomStream FxStream{30175};
-    FVector SafePlace=FVector::ZeroVector,FieldAt=FVector::ZeroVector;
+    FVector FieldAt=FVector::ZeroVector;
     FVector2D Drift=FVector2D::ZeroVector;
     FVector2D Impulse=FVector2D::ZeroVector;
     int NextSlot=INDEX_NONE,PracticeId=0;
     float Lowering=0,Wall=0,TriggerBend=0,EmptySlide=0;
     float QueuedPress=0;
     bool bBlocked=false;
+    bool bVaultFlight=false;
     bool bDry=false,bSlideClick=false,bDoNotFire=false;
     FVector MuzzlePosition() const;
     FVector MagHold() const;
@@ -175,7 +199,7 @@ private:
     void PoseSlide(float Phase);
     void UpdateClearance(float Dt);
     void DecayKick(float Dt);
-    float RestHeight=89,RestJump=350,Clock=0,Stride=0,Bob=0,Sideways=0,Run=0,LastUp=0,Landing=0,Stance=0;
+    float RestHeight=89,RestJump=385,Clock=0,Stride=0,Bob=0,Sideways=0,Run=0,LastUp=0,Landing=0,Stance=0;
     float Punch=0,SideKick=0,Pitch=0,Yaw=0,EyeDrop=0;
     float Recovery=0,ClockShot=0,Thrown=0,Inspect=0,OutOfAmmo=0,FireDelay=0,CastTime=0;
     int Windup=0;
@@ -193,7 +217,7 @@ private:
     void AdvanceCanister(FDreamDebris& Fx,float Dt);
     void ReleaseThrow();
     bool bActive=false,bSound=true,bAim=false,bReloadClick=false,bReadyClick=false;
-    bool SafeStand(FVector Here,FVector& Valid) const;
+    void RefreshViewVisibility();
     void Position(float Dt);
     void Fire();
     void MeleeHit();
@@ -201,7 +225,7 @@ private:
     void AdvanceFX(float Dt);
     void Burst(FVector At,int Kind,int PracticeAtRelease);
     void Play(int Type,float Level=1.f);
-    void Pop(FDreamDebris::EKind Kind,FVector At,FVector V,float Lifetime,int Index=0,float Factor=1.f);
+    void Pop(FDreamDebris::EKind Kind,FVector At,FVector V,float Lifetime,int Index=0,float Factor=1.f,const FHitResult* Surface=nullptr);
     void PutTargetAway();
     void StopFX();
 };

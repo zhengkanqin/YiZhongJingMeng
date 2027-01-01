@@ -84,6 +84,7 @@ void ACampusGuide::LoadBook()
         if(Data.Num()>=8)RateChoice=FMath::Clamp(FCString::Atoi(*Data[7]),0,int(UE_ARRAY_COUNT(DreamMenu::MaxFps))-1);
         if(Data.Num()>=9)bShowFps=FCString::Atoi(*Data[8])!=0;
         if(Data.Num()>=10)bLights=FCString::Atoi(*Data[9])!=0;
+        ReadBindings(Data);
         if(Data.Num()>=13&&Walker&&Walker->Gear)
         {
             for(int I=0;I<3;I++)
@@ -101,6 +102,7 @@ void ACampusGuide::SaveBook()
     IFileManager::Get().MakeDirectory(*Dir,true);
     FString Record=FString::Printf(TEXT("ZJ-1\n%llu\n%d\n%d\n%d\n%d\n%.4f\n%d\n%d\n%d\n"),static_cast<unsigned long long>(StampMask),LastStop,TimeOfDay,Quality,int32(bSound),LookSpeed,RateChoice,int32(bShowFps),int32(bLights));
     if(Walker->Gear)for(int Slot:Walker->Gear->Quick)Record+=FString::Printf(TEXT("%d\n"),Slot);
+    WriteBindings(Record);
     if(!FFileHelper::SaveStringToFile(Record,*(Dir/TEXT("Album.txt")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
         Message(TEXT("无法保存相册进度，请检查目录权限"));
 }
@@ -205,7 +207,37 @@ bool ACampusGuide::AtDesk() const
     return NearestDesk(Seat);
 }
 
-bool ACampusGuide::NearestDesk(FVector& EyePosition) const
+FCampusInteraction ACampusGuide::FindInteraction() const
+{
+    using FTarget=FCampusInteraction;
+    if(Page!=ECampusPage::Walk||bFree||!Walker||!Walker->Gear||Walker->Gear->bWheel)return {};
+    if(Doors&&!Walker->Gear->IsPhasing())
+    {
+        const auto Fixture=Doors->FindUse(Walker);
+        if(Fixture.Kind!=FTarget::None)return Fixture;
+    }
+    FVector Seat,Table;
+    if(NearestDesk(Seat,&Table))return {FTarget::Desk,Table};
+    const int Room=RoomNumber();
+    if(RoomRotors.IsValidIndex(Room))
+    {
+        const FVector Eye=Walker->Lens->GetComponentLocation(),Aim=GetControlRotation().Vector();
+        double Best=-2.;
+        FTarget Fan;
+        for(int K:RoomRotors[Room])if(IsValid(Fans[K]))
+        {
+            const FVector Hub=Fans[K]->GetActorLocation();
+            const double Score=(Hub-Eye).GetSafeNormal().Dot(Aim);
+            if(Score>Best){Best=Score;Fan={FTarget::Fan,Hub};}
+        }
+        return Fan;
+    }
+    // Front LED panel centre, matching the UV origin in PrepareCampus.py.
+    if(AtBoard())return {FTarget::Board,FVector(17870,0,1379)};
+    return {};
+}
+
+bool ACampusGuide::NearestDesk(FVector& EyePosition,FVector* Table) const
 {
     if(!Walker||bFree||(Walker->Gear&&Walker->Gear->IsPhasing()))return false;
     const FVector P=Walker->GetActorLocation();
@@ -228,9 +260,10 @@ bool ACampusGuide::NearestDesk(FVector& EyePosition) const
         {
             const double SeatX=X+Side*HalfWidth*.5;
             const FVector Seat=R.Local(SeatX*.01,(Y-Offset)*.01-R.Depth*.5,R.Lab?1.31:1.245);
-            const FVector Toward=R.Local(SeatX*.01,Y*.01-R.Depth*.5,.79)-Walker->Lens->GetComponentLocation();
+            const FVector Top=R.Local(SeatX*.01,Y*.01-R.Depth*.5,.79);
+            const FVector Toward=Top-Walker->Lens->GetComponentLocation();
             const double Score=FVector::DistSquared2D(P,Seat)-5900.*Toward.GetSafeNormal().Dot(GetControlRotation().Vector());
-            if(Score<Best){Best=Score;EyePosition=Seat;}
+            if(Score<Best){Best=Score;EyePosition=Seat;if(Table)*Table=Top;}
         }
     };
     if(R.Lab)
@@ -257,9 +290,11 @@ void ACampusGuide::BeginExam()
     // Keep the capsule on the floor. The examination owns input while the player sits.
     SetPage(ECampusPage::Exam);
     SavedFirstFov=Walker->Lens->FirstPersonFieldOfView;
+    SavedDeskAspect=Walker->Lens->AspectRatio;
     ExamSheet=DreamGear::Prop(Walker,Walker->Lens,TEXT("Sheet"),true);
     ExamPen=DreamGear::Prop(Walker,ExamSheet,TEXT("Pen"),true);
-    ExamHand=DreamGear::Prop(Walker,ExamSheet,TEXT("ExamGlove"),true);
+    // The glove and pen are modelled in the same nib-centred coordinates.
+    ExamHand=DreamGear::Prop(Walker,ExamPen,TEXT("ExamGlove"),true);
     const int Slot=ExamSheet?ExamSheet->GetMaterialIndex(TEXT("M_ExamPage")):INDEX_NONE;
     UMaterialInstanceDynamic* PageInk=Slot!=INDEX_NONE?ExamSheet->CreateDynamicMaterialInstance(Slot):nullptr;
     ExamPageInk=PageInk;
@@ -299,8 +334,7 @@ void ACampusGuide::BeginExam()
     bHoverCover=bCoverPrinted=false;
     Study=EStudyPhase::Sitting;
     OpeningTime=0.f;
-    ExamNib=ExamDesk::OnPage(1070,552,2.06);
-    HoverOption=INDEX_NONE;
+    ExamStrokeStart=ExamDesk::RestPose();
     PageTurn=0;
     SheetTurn=ExamEntry=0;
     bPaperPrinted=false;
@@ -311,7 +345,7 @@ void ACampusGuide::ClearDesk()
 {
     if(IsValid(ExamCover))ExamCover->DestroyComponent();
     ExamCover=nullptr;
-    for(auto* Part:{ExamPen.Get(),ExamHand.Get(),ExamSheet.Get()})
+    for(auto* Part:{ExamHand.Get(),ExamPen.Get(),ExamSheet.Get()})
         if(IsValid(Part))Part->DestroyComponent();
     ExamPen=ExamHand=ExamSheet=nullptr;
     ExamPrint=nullptr;
@@ -319,7 +353,6 @@ void ACampusGuide::ClearDesk()
     ExamPageInk=nullptr;
     Study=EStudyPhase::Away;
     bPaperPrinted=false;
-    HoverOption=INDEX_NONE;
 }
 
 void ACampusGuide::StartPaper()
@@ -353,6 +386,7 @@ void ACampusGuide::EndExam()
         Walker->Lens->SetRelativeLocation(ExamSavedCameraOffset);
         Walker->Lens->SetFieldOfView(ExamSavedFov);
         Walker->Lens->SetFirstPersonFieldOfView(SavedFirstFov);
+        Walker->Lens->SetAspectRatio(SavedDeskAspect);
         SetControlRotation(ExamLook);
     }
     bExamDone=false;
@@ -371,7 +405,8 @@ void ACampusGuide::ChooseAnswer(int Option)
     ExamSelected[ExamIndex]=Option;
     ExamFocus=Option;
     ExamWarning=0;
-    ExamFlash=.435f;
+    ExamStrokeStart=ExamPen->GetRelativeTransform();
+    ExamFlash=ExamDesk::StrokeTime;
     MenuTone(3);
 }
 void ACampusGuide::ExamFrame(float Dt)
@@ -381,21 +416,18 @@ void ACampusGuide::ExamFrame(float Dt)
     SheetTurn=FMath::Max(0.f,SheetTurn-Dt);
     PositionSeated(Dt);
     if(Study!=EStudyPhase::Writing)return;
-    const float Turn=PageTurn*FMath::Sin(SheetTurn/.26f*PI);
-    const float Breath=FMath::Sin(float(GetWorld()->GetTimeSeconds())*1.64f);
-    // Fingers and lacquered barrel share the nib pivot. Rest in the margin so
-    // neither the option text nor the grading notes are hidden by the glove.
-    const bool Writing=Study==EStudyPhase::Writing&&ExamFlash>0&&!bExamDone&&ExamSelected[ExamIndex]!=INDEX_NONE;
-    const int Row=Writing?ExamSelected[ExamIndex]:HoverOption!=INDEX_NONE?HoverOption:ExamFocus;
-    const FVector2D Tip=ExamDesk::Mark(Row,InkProgress(ExamFlash));
-    const FVector Rest=OnPage(bExamDone?1104:1018,bExamDone?433:LineY(Row)+11.,.95+.114*Breath);
-    const float Dip=Writing?FMath::SmoothStep(.0f,.093f,ExamFlash)*FMath::SmoothStep(.0f,.133f,.435f-ExamFlash):0;
-    const FVector Goal=FMath::Lerp(Rest,OnPage(Tip.X,Tip.Y,.022),double(Dip))+FVector(0,.47,1.1)*FMath::Abs(Turn);
-    if(Dip>.97f)ExamNib=Goal;
-    else ExamNib=FMath::Lerp(ExamNib,Goal,1.-FMath::Exp(-Dt*(Writing?40.:15.)));
-    const FRotator Wrist(1.48*Breath-4.76*Dip,3.5-1.47*Row+3.3*Dip,-2.7*Dip);
-    ExamHand->SetRelativeLocationAndRotation(ExamNib,Wrist);
-    ExamPen->SetRelativeLocationAndRotation(ExamNib,Wrist);
+    const int Row=ExamSelected[ExamIndex];
+    if(ExamFlash>0&&!bExamDone&&Row!=INDEX_NONE)
+        ExamPen->SetRelativeTransform(WritePose(ExamStrokeStart,Row,ExamFlash));
+    else
+    {
+        // An immediate page change may interrupt a stroke. Retract from the
+        // actual position without following the pointer onto the next row.
+        const FTransform Current=ExamPen->GetRelativeTransform(),Rest=RestPose();
+        FTransform Pose=Rest;
+        if(!Current.Equals(Rest,.002))Pose.Blend(Current,Rest,1.f-FMath::Exp(-Dt*23.f));
+        ExamPen->SetRelativeTransform(Pose);
+    }
 }
 void ACampusGuide::OpenPaper()
 {
@@ -412,7 +444,7 @@ bool ACampusGuide::SubmitExam()
     for(int I=0;I<ExamQuestions.Num();I++)
     {
         if(ExamSelected[I]!=INDEX_NONE)continue;
-        ExamIndex=I;ExamFocus=0;
+        ExamIndex=I;ExamFocus=0;ExamFlash=0;
         ExamWarning=1.65f;
         MenuTone(2);
         return false;
@@ -499,20 +531,34 @@ void ACampusGuide::ExamInput()
 {
     using namespace DreamExam;
     auto Press=[this](FKey Key){return WasInputKeyJustPressed(Key);};
+    if(Study==EStudyPhase::Closed&&KeyFor(EKeys::E)==EKeys::RightMouseButton&&Press(EKeys::RightMouseButton))
+        {OpenPaper();return;}
     if(Press(EKeys::Escape)||Press(EKeys::RightMouseButton)||Press(EKeys::Gamepad_FaceButton_Right)){EndExam();return;}
     if(Study==EStudyPhase::Sitting||Study==EStudyPhase::Opening)return;
-    if(Study==EStudyPhase::Closed)
-    {
-        if(Press(EKeys::E)||Press(EKeys::Enter)||Press(EKeys::Gamepad_FaceButton_Bottom))OpenPaper();
-        else if(Press(EKeys::LeftMouseButton))
-        {
-            if(auto* Hud=Cast<ACampusHud>(GetHUD()))ExamAction(Hud->Hovered);
-        }
-        return;
-    }
+    const bool Closed=Study==EStudyPhase::Closed;
     if(Press(EKeys::LeftMouseButton))
     {
-        if(auto* Hud=Cast<ACampusHud>(GetHUD()))ExamAction(Hud->Hovered);
+        const auto* Hud=Cast<ACampusHud>(GetHUD());
+        if(!Hud||!ExamSheet)return;
+        // Sample the pointer at press time. During temporary viewport capture
+        // Windows can suppress that sample, so retain the last drawn position.
+        float X=-1,Y=-1;
+        int32 W=0,H=0;
+        GetViewportSize(W,H);
+        const bool Live=!bIsTest&&W>0&&H>0&&GetMousePosition(X,Y);
+        FVector2D UV;
+        if(Live)
+            UV=ExamDesk::Unproject(ExamSheet->GetRelativeTransform(),W,H,X,Y,Closed);
+        else
+        {
+            UV=ExamDesk::Unproject(ExamSheet->GetRelativeTransform(),Hud->W,Hud->H,Hud->Mx,Hud->My,Closed);
+        }
+        ExamAction(Closed?ExamDesk::CoverAction(UV):ExamDesk::ActionAt(Hud->PaperZones,UV));
+        return;
+    }
+    if(Closed)
+    {
+        if(Press(KeyFor(EKeys::E))||Press(EKeys::Enter)||Press(EKeys::Gamepad_FaceButton_Bottom))OpenPaper();
         return;
     }
     const bool Accept=Press(EKeys::Enter)||Press(EKeys::SpaceBar)||Press(EKeys::Gamepad_FaceButton_Bottom);
@@ -826,10 +872,11 @@ bool ACampusGuide::GearInput(float Dt)
     auto* Gear=Walker->Gear.Get();
     if(!Gear||!Gear->Active()||bFree)return false;
     auto Press=[this](FKey K){return WasInputKeyJustPressed(K);};
-    if(Press(EKeys::Tab)){ToggleGearList(!Gear->bWheel);return true;}
+    const FKey BagKey=KeyFor(EKeys::Tab);
+    if(Press(Gear->bWheel?EKeys::Tab:BagKey)){ToggleGearList(!Gear->bWheel);return true;}
     const FKey Hotkeys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero};
-    int Slot=Press(EKeys::X)?Empty:INDEX_NONE,Assign=INDEX_NONE;
-    for(int I=0;I<UE_ARRAY_COUNT(Hotkeys);I++)if(Press(Hotkeys[I]))
+    int Slot=!Gear->bWheel&&Press(KeyFor(EKeys::X))?Empty:INDEX_NONE,Assign=INDEX_NONE;
+    for(int I=0;I<UE_ARRAY_COUNT(Hotkeys);I++)if(Press(Gear->bWheel?Hotkeys[I]:KeyFor(Hotkeys[I])))
     {
         if(I<3&&Gear->bWheel)Assign=I;
         else Slot=I<3?Gear->Quick[I]:I+1;
@@ -855,10 +902,10 @@ bool ACampusGuide::GearInput(float Dt)
         }
         if(Press(EKeys::Enter)||Press(EKeys::SpaceBar))Slot=Cursor;
         int Step=0;
-        if(Press(EKeys::Up)||Press(EKeys::W)||Press(EKeys::MouseScrollUp))Step=-1;
-        if(Press(EKeys::Down)||Press(EKeys::S)||Press(EKeys::MouseScrollDown))Step=1;
-        if(Press(EKeys::Left)||Press(EKeys::A))Step=-7;
-        if(Press(EKeys::Right)||Press(EKeys::D))Step=7;
+        if(Press(EKeys::Up)||Press(EKeys::W))Step=-1;
+        if(Press(EKeys::Down)||Press(EKeys::S))Step=1;
+        if(Press(EKeys::Left)||Press(EKeys::A))Step=-BagRows;
+        if(Press(EKeys::Right)||Press(EKeys::D))Step=BagRows;
         if(Step){bPointer=false;Cursor=DreamMenu::Wrap(Cursor+Step,DreamGear::Count);MenuTone(0);}
         if(Slot==INDEX_NONE)
         {
@@ -872,9 +919,8 @@ bool ACampusGuide::GearInput(float Dt)
         return true;
     }
     if(Slot>=0){Gear->Equip(Slot);HintTime=0;NoticeTime=0;}
-    else if(Press(EKeys::MouseScrollDown))Gear->Cycle(1);
-    else if(Press(EKeys::MouseScrollUp))Gear->Cycle(-1);
-    if(Press(EKeys::N))
+    if(Press(KeyFor(EKeys::L)))Gear->ToggleTorch();
+    if(Press(KeyFor(EKeys::N)))
     {
         Gear->Practice();
         if(!Gear->TargetUp())Message(TEXT("这里没有足够的空间"),1.1f);
@@ -884,8 +930,8 @@ bool ACampusGuide::GearInput(float Dt)
 
 void ACampusGuide::Explore(float Dt)
 {
-    auto Press=[this](FKey K){ return WasInputKeyJustPressed(K); };
-    auto Held=[this](FKey K){ return IsInputKeyDown(K); };
+    auto Press=[this](FKey K){K=KeyFor(K);return WasInputKeyJustPressed(K)||(K==EKeys::LeftShift&&WasInputKeyJustPressed(EKeys::RightShift));};
+    auto Held=[this](FKey K){K=KeyFor(K);return IsInputKeyDown(K)||(K==EKeys::LeftShift&&IsInputKeyDown(EKeys::RightShift));};
     auto* Gear=Walker->Gear.Get();
     if(!bFree&&GearInput(Dt))return;
     if(Press(EKeys::Escape)||Press(EKeys::F1)){Activate(2);return;}
@@ -894,15 +940,17 @@ void ACampusGuide::Explore(float Dt)
     if(Press(EKeys::V)){FlipView();return;}
     if(!bFree && Press(EKeys::E))
     {
-        if(!Gear->IsPhasing()&&Doors&&Doors->Use(Walker))
+        const auto Target=FindInteraction();
+        if(Target.Kind==FCampusInteraction::Door||Target.Kind==FCampusInteraction::Light)
         {
+            Doors->Use(Target);
             LastLitAt=FVector(0,0,100000.);
             RefreshClassLights();
             MenuTone(Doors->LastUseWasLight()?5:6);
             return;
         }
-        if(AtDesk()){BeginExam();return;}
-        UseNearby();
+        if(Target.Kind==FCampusInteraction::Desk){BeginExam();return;}
+        if(Target.Kind!=FCampusInteraction::None)UseNearby();
     }
     else if(!bFree&&Press(EKeys::Q)&&AtDesk()&&RoomNumber()!=INDEX_NONE)UseNearby();
     if(Press(EKeys::T)){Activate(8);}
@@ -913,9 +961,9 @@ void ACampusGuide::Explore(float Dt)
     if(Press(EKeys::P))Snap();
     if(!bFree&&Press(EKeys::C))Walker->ToggleCrouch();
     if(!bFree&&Press(EKeys::Z))Walker->SetProne(!Walker->IsProne());
-    const bool Low=!bFree&&!Gear->IsPhasing()&&Walker->IsCrouched();
+    const bool Low=!bFree&&Walker->IsCrouched();
     if(!bFree&&Press(EKeys::SpaceBar)&&!Low)Walker->Jump();
-    if(WasInputKeyJustReleased(EKeys::SpaceBar))Walker->StopJumping();
+    if(WasInputKeyJustReleased(KeyFor(EKeys::SpaceBar)))Walker->StopJumping();
     float DX=0,DY=0;
     GetInputMouseDelta(DX,DY);
     const float AxisX=float(Held(EKeys::Right))-float(Held(EKeys::Left));
@@ -928,7 +976,7 @@ void ACampusGuide::Explore(float Dt)
     if(!bFree)
     {
         Gear->Update(Dt,this,false,bSound,Zoom);
-        Gear->MoveCamera(Dt,FVector2D(DX,DY),float(Held(EKeys::D))-float(Held(EKeys::A)),Held(EKeys::LeftShift)||Held(EKeys::RightShift),Low||Walker->IsProne());
+        Gear->MoveCamera(Dt,FVector2D(DX,DY),float(Held(EKeys::D))-float(Held(EKeys::A)),Held(EKeys::LeftShift),Low||Walker->IsProne());
     }
     if(bFree||Gear->Selected==0)
     {
@@ -937,7 +985,7 @@ void ACampusGuide::Explore(float Dt)
     }
     Walker->Navigate(float(Held(EKeys::W))-float(Held(EKeys::S)),float(Held(EKeys::D))-float(Held(EKeys::A)),
         float(Held(EKeys::E)||Held(EKeys::SpaceBar))-float(Held(EKeys::Q)||Held(EKeys::LeftControl)),
-        Held(EKeys::LeftShift)||Held(EKeys::RightShift));
+        Held(EKeys::LeftShift));
 }
 void ACampusGuide::PlayerTick(float Dt)
 {

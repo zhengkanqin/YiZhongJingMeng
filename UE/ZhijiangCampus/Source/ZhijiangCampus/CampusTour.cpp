@@ -357,9 +357,9 @@ void ACampusGuide::Audit(int Stage)
         if(Stage==520)Passed&=G->Shots>0;
         if(Stage==531)Passed&=G->Shots>2;
         if(Stage==523)Passed&=G->Blocks>0&&G->Remaining[DreamGear::Ward]>0;
-        if(Stage==524)Passed&=G->SpeedFactor()>1.5;
-        if(Stage==525)Passed&=Walker->GetCharacterMovement()->JumpZVelocity>590;
-        if(Stage==526)Passed&=G->IsPhasing()&&!Walker->GetActorEnableCollision();
+        if(Stage==524)Passed&=G->SpeedFactor()>2.f;
+        if(Stage==525)Passed&=Walker->GetCharacterMovement()->JumpZVelocity>1450;
+        if(Stage==526)Passed&=G->IsPhasing()&&Walker->GetActorEnableCollision()&&Grounded;
         if(Stage==529)Passed&=!G->IsPhasing()&&Walker->GetActorEnableCollision();
         if(Stage==527||Stage==528||Stage==530)Passed&=G->Throws>0;
         UE_LOG(LogTemp,Display,TEXT("GEAR_QA %d ammo=%d shots=%d points=%d throw=%d fog=%d can=%d blocks=%d ads=%.3f"),
@@ -398,10 +398,17 @@ void ACampusGuide::Audit(int Stage)
     {
         const auto* G=Walker->Gear.Get();
         Line.RemoveFromEnd(TEXT("\n"));
-        Line+=FString::Printf(TEXT(" gear=%d energy=%d crouch=%d prone=%d height=%.1f map=%d drop=%.1f jolt=%.1f\n"),
+        Line+=FString::Printf(TEXT(" checkpoint=%d fov=%.2f smoke=%.3f gear=%d energy=%d crouch=%d prone=%d height=%.1f map=%d drop=%.1f jolt=%.1f\n"),
+            Waypoint,Walker->Lens->FieldOfView,G->SmokeBlind,
             G->Selected,G->Energy,int(Walker->IsCrouched()),int(Walker->IsProne()),
             Walker->Lens->GetComponentLocation().Z-Walker->GetActorLocation().Z+89.-Walker->BaseAdjustment(),int(bMapMode&&Page==ECampusPage::Album),
             TestEyeHeight-TestLowest,TestJolt);
+        if(Stage==757||Stage==758||Stage==762||Stage==763)
+        {
+            Line.RemoveFromEnd(TEXT("\n"));
+            if(Stage==757||Stage==758)Line+=FString::Printf(TEXT(" contact=%.2f\n"),TestWallContact);
+            else Line+=FString::Printf(TEXT(" range=%.1f,%.1f,%.1f\n"),TestThrowRange.X,TestThrowRange.Y,TestThrowRange.Z);
+        }
     }
     Report+=Line;
     UE_LOG(LogTemp,Display,TEXT("Campus QA %s"),*Line);
@@ -430,7 +437,8 @@ void ACampusGuide::TourTick()
         TourStage(TourSequence[TourStep]);
     }
     const int Stage=TourSequence[TourStep];
-    const int Frames=StageWait+(TourStep==0?45:0);
+    const int MinFrames=Stage==745?270:Stage>=757&&Stage<=759?100:0;
+    const int Frames=FMath::Max(MinFrames,StageWait)+(TourStep==0?45:0);
     ++TourFrames;
     const double Now=FPlatformTime::Seconds();
     if(TourFrames>Frames/2 && PrevReal>0)

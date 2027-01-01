@@ -44,7 +44,9 @@ void ACampusGuide::RenderPcm(float Dt,int16* Pcm,int Need)
     check(Need>0&&Need<=2304);
     const FVector P=Walker->GetActorLocation();
     const float Speed=Walker->GetVelocity().Size2D();
-    const bool Walk=Page==ECampusPage::Walk && !bFree && Walker->GetCharacterMovement()->IsMovingOnGround();
+    const bool Silent=Walker->Gear&&Walker->Gear->IsInvisible();
+    const bool Walk=Page==ECampusPage::Walk && !bFree && !Silent && Walker->GetCharacterMovement()->IsMovingOnGround();
+    if(Silent)FootAge=.23f;
     if(Walk && Speed>30.f)
     {
         AudioDistance+=Speed*Dt;

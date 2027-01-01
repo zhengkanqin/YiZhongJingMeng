@@ -1,10 +1,18 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/DamageType.h"
 #include "CampusWalker.generated.h"
 
 class UCameraComponent;
 class UDreamGear;
+
+// Keep landing damage distinct from projectiles and environmental hits in flight.
+UCLASS()
+class ZHIJIANGCAMPUS_API UCampusFallDamage : public UDamageType
+{
+    GENERATED_BODY()
+};
 
 UCLASS()
 class ZHIJIANGCAMPUS_API ACampusWalker : public ACharacter
@@ -31,5 +39,6 @@ public:
     void Halt();
     virtual void FellOutOfWorld(const UDamageType& DmgType) override;
 private:
+    void TryCrossWall(const FVector& Direction);
     void ChangeStance(float HalfHeight);
 };

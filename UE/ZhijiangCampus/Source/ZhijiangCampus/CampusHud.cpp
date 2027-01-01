@@ -1,5 +1,6 @@
 #include "CampusHud.h"
 #include "CampusGuide.h"
+#include "CampusDoors.h"
 #include "DreamGear.h"
 #include "DreamExam.h"
 #include "ExamDesk.h"
@@ -11,6 +12,7 @@
 #include "CampusRooms.h"
 #include "CampusWalker.h"
 #include "CanvasItem.h"
+#include "GlobalRenderResources.h"
 #include "Engine/Canvas.h"
 #include "Engine/Font.h"
 #include "Engine/Texture2D.h"
@@ -385,6 +387,7 @@ void ACampusHud::Guide()
 {
     using namespace DreamMenu;
     Backdrop(true);
+    if(Panel->bBindings){BindingPanel();return;}
     const float X=(W-1228)*.5f,Y=(H-804)*.5f;
     const bool Pause=Panel->Previous==ECampusPage::Walk;
     Script(TEXT("设 置"),X+14,Y+43,58,Snow);
@@ -392,67 +395,42 @@ void ACampusHud::Guide()
     if(Pause)Glyph(TEXT("游览模式"),X+233,Y+50,21,Muted,false,Kai);
     Action(4,Pause?TEXT("继续游览   Esc"):TEXT("返回首页   Esc"),X+1020,Y+44,196);
     Rule(X-43,Y+98,1314,.86f);
-    Glyph(TEXT("画面与操作"),X+28,Y+145,25,Gold,false,Kai);
-    Glyph(TEXT("操作按键"),X+752,Y+145,25,Gold,false,Kai);
-    Line(X+690,Y+146,X+690,Y+620,Alpha(Gold,.36f));
-    Ginkgo(X+690,Y+123,23,-28,Gold);
-    const float A=X+20;
+    Glyph(TEXT("画面与声音"),X+31,Y+158,26,Gold,false,Kai);
+    Glyph(TEXT("游览与操作"),X+687,Y+158,26,Gold,false,Kai);
+    Line(X+614,Y+156,X+614,Y+555,Alpha(Gold,.28f));
+    Ginkgo(X+614,Y+143,21,-28,Gold);
     for(int I=0;I<LinkCount;I++)Active(LinkAt(I,Pause).Action,X+20+I*244,Y+696,207,46,RowCount+I);
     for(int I=0;I<RowCount;I++)
     {
-        const float B=Y+207+I*60;
-        Active(AdjustLeft+I,A-5,B-27,365,54,I);
-        Active(AdjustRight+I,A+360,B-27,245,54,I);
-    }
-    for(int I=0;I<RowCount;I++)
-    {
-        const float B=Y+207+I*60;
+        const float A=X+17+656*(I/4),B=Y+239+I%4*90;
+        const bool Keys=Rows[I].Action==19;
+        if(Keys)Active(AdjustRight+I,A,B-32,544,64,I);
+        else
+        {
+            Active(AdjustLeft+I,A,B-32,390,64,I);
+            Active(AdjustRight+I,A+390,B-32,154,64,I);
+        }
         const bool Focus=Panel->Choice==I;
         const auto C=Focus?China:Silk;
-        if(Focus)Sweep(A-61,B-34,742,67,Tone(0xE4D1AA));
-        else Rule(A-9,B+29,638,.22f);
-        Glyph(Rows[I].Label,A+17,B,24,C,false,Kai);
-        Glyph(Rows[I].Key,A+214,B,16,Focus?Ash:Muted,true,Numeral);
-        Glyph(Panel->ValueLabel(I),A+441,B,23,Focus?China:Pale,true,Kai);
+        if(Focus)Sweep(A-38,B-37,633,76,Tone(0xE4D1AA));
+        else Rule(A-5,B+42,559,.28f);
+        Glyph(Rows[I].Label,A+16,B,25,C,false,Kai);
+        Glyph(Panel->ValueLabel(I),A+390,B,24,Focus?China:Pale,true,Kai);
         for(int D:{-1,1})
         {
+            if(Keys&&D<0)continue;
             const int Hit=(D<0?AdjustLeft:AdjustRight)+I;
-            const bool Hot=Hit==Hovered && Panel->bPointer;
-            Chevron(A+441+D*120,B,D>0,Hot?Tone(0xA33923):Focus?China:Muted);
+            const bool Hot=Hit==Hovered&&Panel->bPointer;
+            Chevron(A+390+D*119,B,D>0,Hot&&Focus?Tone(0xA33923):Focus?China:Muted);
         }
     }
-    struct FBinding {const TCHAR* Key,*Description;};
-    const FBinding Bindings[]={
-        {TEXT("W A S D  /  Shift"),TEXT("移动 / 快走")},
-        {TEXT("C  /  Z  /  空格"),TEXT("蹲下 / 趴下 / 跳跃")},
-        {TEXT("鼠标  /  方向键"),TEXT("转动视角")},
-        {TEXT("左键  /  右键"),TEXT("使用 / 瞄准，近战轻击 / 重击")},
-        {TEXT("投掷左键 / 右键"),TEXT("低抛 / 高抛，按住预览轨迹")},
-        {TEXT("滚轮"),TEXT("切换武器")},
-        {TEXT("E  /  Q"),TEXT("开关门、灯、入座 / 吊扇")},
-        {TEXT("T  /  F"),TEXT("切换时段 / 室内照明总开关")},
-        {TEXT("M  /  Home"),TEXT("校园地图 / 回到校门")},
-        {TEXT("Tab  /  X"),TEXT("背包 / 空手")},
-        {TEXT("1  /  2  /  3"),TEXT("切换物品，背包内绑定")},
-        {TEXT("N  /  R  /  I"),TEXT("练习靶 / 换弹 / 检视")},
-        {TEXT("V  ·  Q / E"),TEXT("自由镜头 · 下降 / 上升")},
-        {TEXT("P  /  H"),TEXT("拍照 / 隐藏界面")},
-        {TEXT("E  /  单击封面"),TEXT("坐下后翻开试卷")},
-        {TEXT("A–D  /  回车"),TEXT("答题 / 下一题或交卷")},
-        {TEXT("R  /  N  /  Tab"),TEXT("订正 / 新卷 / 查看错题")},
-        {TEXT("回车  /  Esc"),TEXT("恐怖模式重温 / 退出")}
-    };
-    for(int I=0;I<UE_ARRAY_COUNT(Bindings);I++)
-    {
-        const float B=Y+188+I*26.3f;
-        Glyph(Bindings[I].Key,X+751,B,17,Muted);
-        Glyph(Bindings[I].Description,X+939,B,18,Silk,false,Kai);
-    }
-    const TCHAR* Help[]={TEXT("均衡档按负载调节渲染分辨率，精细档保留高质量光影。"),TEXT("游览时生效。菜单最高为 60 帧。"),TEXT("在游览界面显示实际帧率，拍照时自动隐藏。"),TEXT("控制风声、鸟鸣、脚步声与菜单音效。"),TEXT("调整转动视角的速度。"),TEXT("在斜阳、薄暮、晴昼和深夜之间切换。"),TEXT("统一调整室内照明。墙面开关可单独控制房间。")};
+    const TCHAR* Help[]={TEXT("均衡档按负载调节渲染分辨率，精细档保留高质量光影。"),TEXT("游览时生效。菜单最高为 60 帧。"),TEXT("在游览界面显示实际帧率，拍照时自动隐藏。"),TEXT("控制风声、鸟鸣、脚步声与菜单音效。"),TEXT("调整转动视角的速度。"),TEXT("在斜阳、薄暮、晴昼和深夜之间切换。"),TEXT("统一调整室内照明。墙面开关可单独控制房间。"),TEXT("自定义移动、交互和装备使用的键盘与鼠标按键。")};
+    static_assert(UE_ARRAY_COUNT(Help)==RowCount);
     if(Panel->Choice<RowCount)
     {
-        const bool Adaptive=GRHISupportsDynamicResolution && Panel->bControlBudget;
-        Glyph(Panel->Choice==0&&!Adaptive?TEXT("流畅档降低渲染开销，精细档保留高质量光影。"):Help[Panel->Choice],A+16,Y+636,16,Muted);
+        const bool Adaptive=GRHISupportsDynamicResolution&&Panel->bControlBudget;
+        Diamond(X+38,Y+615,4,Gold);
+        Glyph(Panel->Choice==0&&!Adaptive?TEXT("流畅档降低渲染开销，精细档保留高质量光影。"):Help[Panel->Choice],X+58,Y+615,19,Muted,false,Kai);
     }
     Rule(X-43,Y+670,1314,.75f);
     for(int I=0;I<LinkCount;I++)
@@ -464,11 +442,96 @@ void ACampusHud::Guide()
     Glyph(TEXT("W / S   选择       A / D   调整       Enter   确认"),X+27,Y+788,16,Muted);
     Glyph(TEXT("更改自动保存"),X+1086,Y+788,18,Muted,false,Kai);
 }
+void ACampusHud::BindingPanel()
+{
+    using namespace CampusKeys;
+    const float X=(W-1228)*.5f,Y=(H-804)*.5f;
+    const bool Listen=Panel->bListening,Reset=Panel->bConfirmDefaults;
+    const int Group=Panel->BindingGroup;
+    const auto Rows=Bindings(Group);
+    Script(TEXT("按键绑定"),X+14,Y+43,54,Snow);
+    Seal(X+256,Y+21,TEXT("操作"),23);
+    Action(Back,Listen||Reset?TEXT("取消   Esc"):TEXT("返回设置   Esc"),X+1020,Y+44,196);
+    Rule(X-43,Y+98,1314,.86f);
+    for(int Tab=0;Tab<GroupCount;Tab++)
+    {
+        const float A=X+19+Tab*272;
+        const bool Hot=Active(GroupAction+Tab,A,Y+118,231,57);
+        const bool On=Tab==Group;
+        if(On)Sweep(A-17,Y+119,270,60,Tone(0xE4D1AA));
+        Glyph(Groups[Tab],A+115,Y+146,23,On?China:Hot?Pale:Silk,true,Kai);
+    }
+    Glyph(TEXT("Q / E   切换分类"),X+1027,Y+146,17,Muted);
+    const int Half=Rows.Num()/2;
+    for(int I=0;I<Rows.Num();++I)
+    {
+        const auto& B=Rows[I];
+        const float A=X+22+654*(I/Half),D=Y+227+60*(I%Half);
+        if(Active(RowAction+I,A,D-26,535,52)&&!Listen&&!Reset&&Panel->BindingFocus!=I)
+        {
+            Panel->BindingFocus=I;
+            Panel->MenuTone(0);
+        }
+        const bool On=Panel->BindingFocus==I;
+        const bool Changed=Panel->KeyFor(B.Default)!=B.Default;
+        if(On)Sweep(A-32,D-29,615,59,Listen?Tone(0xA33720):Tone(0xE6D6B5));
+        else Rule(A,D+28,542,.22f);
+        const auto Color=On&&!Listen?China:Silk;
+        if(Changed)Diamond(A+3,D,3.5f,On&&!Listen?Ember:Gold,2.f);
+        Glyph(B.Label,A+20,D,22,Color,false,Kai);
+        const auto Label=Listen&&On?FString(TEXT("请按新键")):Panel->KeyLegend(B.Default);
+        Glyph(Label,A+431,D,Label.Len()>9?15:20,On?Color:Changed?Pale:Silk,true,Body);
+    }
+    Rule(X-43,Y+661,1314,.75f);
+    const FString Note=Reset?TEXT("再次确认将恢复全部按键，按 Esc 取消。"):
+        Listen?TEXT("按下键盘按键或鼠标按钮。若按键已占用，两项操作将交换按键。"):
+        Panel->BindingNote.IsEmpty()?FString(TEXT("单击操作或按回车修改。已改动的操作会显示菱形标记。")):Panel->BindingNote;
+    Glyph(Note,X+32,Y+716,20,Listen||Reset?Pale:Silk,false,Kai);
+    if(!Listen)Action(Restore,Reset?TEXT("确认恢复"):TEXT("恢复默认"),X+1013,Y+716,198,Reset);
+    Glyph(TEXT("方向键   选择       Enter   修改       Delete   恢复默认"),X+30,Y+787,16,Muted);
+    Glyph(TEXT("更改自动保存"),X+1086,Y+787,18,Muted,false,Kai);
+}
+void ACampusHud::InteractKey(float X,float Y)
+{
+    const FString Key=Panel->KeyLegend(EKeys::E);
+    const bool Wide=Key.Len()>1;
+    const float Pulse=.5f+.5f*FMath::Sin(Time*3.7f);
+    Glow(X,Y,44,Alpha(China,.84f));
+    const float Radius=Wide?FMath::Clamp(Key.Len()*8.f+23,46.f,112.f):37.f;
+    Sweep(X-Radius,Y-23,Radius*2,47,Tone(0x0B1112,.95f),0,-4.f);
+    if(Wide)
+    {
+        Rule(X-Radius+12,Y-20,Radius*2-24,.78f);
+        Rule(X-Radius+12,Y+20,Radius*2-24,.78f);
+    }
+    else
+    {
+        Diamond(X,Y,22,Alpha(China,.89f),3.6f);
+        Diamond(X,Y,22,Alpha(Pale,.83f+.17f*Pulse),1.55f);
+    }
+    Glyph(Key,X,Y-.5f,Wide?17:22,Snow,true,Body,true);
+}
+
 void ACampusHud::Walk()
 {
-    // The upper-left corner is intentionally left clear for a cinematic view.
-    // Contextual actions are handled through the scene and interaction input.
     MiniMap();
+    const auto Target=Panel->FindInteraction();
+    FVector2D Screen;
+    if(Target.Kind!=FCampusInteraction::None&&Panel->ProjectWorldLocationToScreen(Target.Anchor,Screen,true))
+    {
+        const float X=Screen.X/S,Y=Screen.Y/S;
+        if(X>26&&X<W-26&&Y>0&&Y<H)
+        {
+            // Leave the object and aiming reticle visible. At the top of the
+            // view hang the badge below the point instead of clipping it.
+            const float Dir=Y<84?1.f:-1.f;
+            const float At=Y+Dir*58.f;
+            Line(X,Y+Dir*20,X,At-Dir*22,Alpha(China,.78f),3);
+            Line(X,Y+Dir*20,X,At-Dir*22,Pale,1.25f);
+            Diamond(X,Y+Dir*19,2.1f,Pale,1.7f);
+            InteractKey(X,At);
+        }
+    }
     if(Panel->NoticeTime>0)
     {
         const float O=Ease(Panel->NoticeTime*3.f);
@@ -614,9 +677,8 @@ void ACampusHud::GearList()
     using namespace DreamGear;
     auto* G=Panel->Walker->Gear.Get();
     const float C=W*.5f,D=H*.5f;
-    // A seven-row spread. Both melee and ranged items share the same hitboxes
-    // and cursor order, including the empty-hand entry.
-    static_assert(DreamGear::Count==14);
+    // The first four atlas rows hold the inventory. Remaining rows store HUD strokes.
+    static_assert(DreamGear::Count==16);
     Box(0,0,W,H,Tone(0x060A0C,.78f));
     Sweep(C-817,D-399,1706,802,Tone(0x0B1112,.975f));
     Tile(C-605,D-343,1210,690,528,640,288,288,Tone(0xAD966C,.045f));
@@ -627,12 +689,12 @@ void ACampusHud::GearList()
     const float Right=C+349;
     for(int I=0;I<DreamGear::Count;I++)
     {
-        const float X=C-435+(I/7)*309.f,Y=D+(I%7-3)*65.f;
-        const bool Hot=Active(700+I,X-148,Y-30,296,60);
+        const float X=C-435+(I/BagRows)*309.f,Y=D+(I%BagRows-3.5f)*56.f;
+        const bool Hot=Active(700+I,X-148,Y-27,296,54);
         if(Hot&&G->WheelIndex!=I){G->WheelIndex=I;Panel->MenuTone(0);}
         const bool Lit=G->WheelIndex==I;
-        if(Lit)Sweep(X-187,Y-34,393,68,Tone(0xE5D4B4));
-        else Rule(X-141,Y+31,282,.25f);
+        if(Lit)Sweep(X-187,Y-30,393,60,Tone(0xE5D4B4));
+        else Rule(X-141,Y+27,282,.25f);
         if(I==G->Selected)Diamond(X-127,Y,4,Lit?Ember:Gold,2);
         GearIcon(I,X-80,Y,1.09f,Lit?China:Rune(I)?Hue(I):Silk);
         Glyph(Item(I).Name,X-29,Y,21,Lit?China:Silk,false,Kai,!Lit);
@@ -652,6 +714,8 @@ void ACampusHud::GearList()
         Glyph(G->Cooldown[Slot]>0?FString::Printf(TEXT("余息    %.1f 秒"),G->Cooldown[Slot]):TEXT("施符消耗一颗灵力"),Right,D+129,19,Silk,true,Kai);
     else if(Melee(Slot))
         Glyph(Slot==Broom?TEXT("横扫"):Slot==Racket?TEXT("快击"):TEXT("斜斩"),Right,D+129,20,Silk,true,Kai);
+    else if(Slot==Torch)
+        Glyph(G->TorchOn()?TEXT("已点亮"):TEXT("已关闭"),Right,D+129,19,G->TorchOn()?Gold:Silk,true,Kai);
     Rule(C+116,D+178,461,.55f);
     Glyph(TEXT("快捷栏"),Right,D+207,19,Gold,true,Kai);
     for(int I=0;I<3;I++)
@@ -662,6 +726,77 @@ void ACampusHud::GearList()
         GearIcon(G->Quick[I],X,Y,1.29f,Hot?China:G->Quick[I]==Slot?Pale:Silk);
     }
     Rule(C-600,D+329,1200,.8f);
+}
+void ACampusHud::Scope(float Aim)
+{
+    const float C=W*.5f,D=H*.5f;
+    const float A=Ease((Aim-.82f)/.14f);
+    if(A<=0)return;
+    // Match the bore while bringing up the rifle, then expand to the exit pupil.
+    const float R=FMath::Min(W,H)*FMath::Lerp(.146f,.433f,Ease((Aim-.952f)/.048f));
+    const FVector2D Center(C*S,D*S);
+    const float Outer=FMath::Sqrt(C*C+D*D)+3.f;
+    struct FRim { float Radius; FLinearColor Color; };
+    const FRim Rim[]={
+        {R*.53f,Tone(0x18333D,0)},    {R*.86f,Tone(0x16313A,.066f)},
+        {R*.96f,Tone(0x071923,.23f)}, {R*.994f,Tone(0x03090A,.63f)},
+        {R,Tone(0x65969C,.55f)},      {R+1.6f,Tone(0x050B0E)},
+        {R+6,Tone(0x080D10)},         {R+8,Tone(0x364345)},
+        {R+10,Tone(0x101517)},        {R+19,Tone(0x030406)},
+        {R+21,Tone(0x242728)},        {R+23,Tone(0x080A0C)},
+        {R+36,Tone(0x020305)},        {Outer,Tone(0x020305)}
+    };
+    // One triangle batch for the tinted glass, bevels and opaque surround.
+    constexpr int Sides=144;
+    TArray<FCanvasUVTri> Mesh;
+    Mesh.Reserve(2*Sides*(UE_ARRAY_COUNT(Rim)-1));
+    FVector2D Prev(S,0);
+    for(int I=1;I<=Sides;++I)
+    {
+        float Sn,Cs;
+        FMath::SinCos(&Sn,&Cs,I*(2.f*PI/Sides));
+        const FVector2D Dir=FVector2D(Cs,Sn)*S;
+        for(int J=1;J<UE_ARRAY_COUNT(Rim);++J)
+        {
+            const auto& Inner=Rim[J-1];
+            const auto& Edge=Rim[J];
+            const auto P=Center+Prev*Inner.Radius,Q=Center+Prev*Edge.Radius;
+            const auto U=Center+Dir*Inner.Radius,V=Center+Dir*Edge.Radius;
+            auto& First=Mesh.AddDefaulted_GetRef();
+            First.V0_Pos=P;First.V1_Pos=Q;First.V2_Pos=V;
+            First.V0_Color=Alpha(Inner.Color,A);First.V1_Color=First.V2_Color=Alpha(Edge.Color,A);
+            auto& Next=Mesh.AddDefaulted_GetRef();
+            Next.V0_Pos=P;Next.V1_Pos=V;Next.V2_Pos=U;
+            Next.V0_Color=Next.V2_Color=First.V0_Color;Next.V1_Color=First.V1_Color;
+        }
+        Prev=Dir;
+    }
+    FCanvasTriangleItem Glass(Mesh,GWhiteTexture);
+    Glass.BlendMode=SE_BLEND_Translucent;
+    Canvas->DrawItem(Glass);
+    const auto Etch=Panel->TimeOfDay==3?Tone(0xD78B4B,A*.74f):Tone(0x0C1011,A*.94f);
+    const float Focus=C/FMath::Tan(FMath::DegreesToRadians(Panel->Walker->Lens->FieldOfView*.5f));
+    const float Tick=Focus*.005f;
+    for(int I=0;I<4;++I)
+    {
+        const float X=FMath::Cos(I*PI*.5f),Y=FMath::Sin(I*PI*.5f);
+        Line(C+X*6,D+Y*6,C+X*R,D+Y*R,Etch,1.18f);
+        Line(C+X*R*.72f,D+Y*R*.72f,C+X*R,D+Y*R,Etch,4.6f);
+        // Each full graduation subtends five milliradians in the world lens.
+        for(int K=1;K<=14;++K)
+        {
+            const float P=Tick*K*.5f;
+            if(P>R*.68f)break;
+            const float L=K%4==0?8.5f:K%2==0?5.5f:2.8f;
+            Line(C+P*X-L*Y,D+P*Y+L*X,C+P*X+L*Y,D+P*Y-L*X,Etch,1.25f);
+            if(I==1&&K%4==0)
+                Glyph(FString::FromInt(K*5/2),C+24,D+P,12,Etch,true,Numeral);
+        }
+    }
+    Box(C-2.35f,D-2.35f,4.7f,4.7f,Etch);
+    Box(C-1.45f,D-1.45f,2.9f,2.9f,Tone(0xFF542F,A));
+    Glow(C,D,12,Tone(0xFF4723,A*.32f));
+    Glyph(TEXT("8×"),C+R*.48f,D+R*.64f,18,Alpha(Pale,A),true,Numeral,true);
 }
 void ACampusHud::GearPanel()
 {
@@ -697,21 +832,24 @@ void ACampusHud::GearPanel()
             Field(X,HealthY+21+23*(1-T),23,23*T,128*I,609+126*(1-T),128,126,Alpha(Snow,.61f));
         }
     }
-    const float QuickY=H-62.f,QuickC=W*.5f;
-    Sweep(QuickC-196,QuickY-37,392,77,Tone(0x06090A,.82f),1);
-    for(int I=0;I<3;I++)
+    if(!G->ThroughScope())
     {
-        const int QuickSlot=G->Quick[I];
-        const float X=QuickC+(I-1)*86.f;
-        const bool Current=G->Selected==QuickSlot&&QuickSlot!=Empty;
-        if(Current)
+        const float QuickY=H-62.f,QuickC=W*.5f;
+        Sweep(QuickC-196,QuickY-37,392,77,Tone(0x06090A,.82f),1);
+        for(int I=0;I<3;I++)
         {
-            Glow(X,QuickY,59,Alpha(Gold,.34f));
-            Field(X-38,QuickY+19,79,8,0,517,1024,96,Pale);
+            const int QuickSlot=G->Quick[I];
+            const float X=QuickC+(I-1)*86.f;
+            const bool Current=G->Selected==QuickSlot&&QuickSlot!=Empty;
+            if(Current)
+            {
+                Glow(X,QuickY,59,Alpha(Gold,.34f));
+                Field(X-38,QuickY+19,79,8,0,517,1024,96,Pale);
+            }
+            if(I)Box(X-43,QuickY-8,1,16,Alpha(Gold,.29f));
+            GearIcon(QuickSlot,X,QuickY+1,Current?1.07f:.91f,Tone(0x060606,.9f));
+            GearIcon(QuickSlot,X,QuickY-1,Current?1.07f:.91f,Current?Pale:Alpha(Silk,.88f));
         }
-        if(I)Box(X-43,QuickY-8,1,16,Alpha(Gold,.29f));
-        GearIcon(QuickSlot,X,QuickY+1,Current?1.07f:.91f,Tone(0x060606,.9f));
-        GearIcon(QuickSlot,X,QuickY-1,Current?1.07f:.91f,Current?Pale:Alpha(Silk,.88f));
     }
     const int Slot=G->Selected;
     const float C=W*.5f,D=H*.5f;
@@ -721,26 +859,6 @@ void ACampusHud::GearPanel()
     const bool Ready=!G->Changing()&&!G->ReloadLeft&&!G->InspectTime()&&!G->IsPhasing();
     const bool Blocked=Weapon&&G->Obstructed();
     const auto Warm=Tone(0xff996b);
-    if(Slot==Dusk&&G->Aim>.89f)
-    {
-        float A=Ease((G->Aim-.89f)*10.f);
-        // Scope aperture is 2.029 cm in radius, 32.86 cm ahead of the eye.
-        const float R=.966f*W*.5f*2.029f/(32.86f*FMath::Tan(FMath::DegreesToRadians(G->ViewFov()*.5f)));
-        Box(C-1.7f,D-1.7f,3.4f,3.4f,Tone(0x1a1311,.94f*A));
-        Box(C-.94f,D-.94f,1.88f,1.88f,Tone(0xff5834,.96f*A));
-        for(int I=0;I<4;I++)
-        {
-            const float Angle=I*PI*.5f;
-            const float X=FMath::Cos(Angle),AxisY=FMath::Sin(Angle);
-            Line(C+X*8,D+AxisY*8,C+X*R,D+AxisY*R,Tone(0x14150f,.89f*A),1.12f);
-            Line(C+X*R*.764f,D+AxisY*R*.764f,C+X*R,D+AxisY*R,Tone(0x14150f,.86f*A),2.88f);
-            for(int J=1;J<=4;J++)
-            {
-                const float P=J*R*.164f;
-                Line(C+P*X-3*AxisY,D+P*AxisY+3*X,C+P*X+3*AxisY,D+P*AxisY-3*X,Tone(0x0e0e0a,.81f*A),1.f);
-            }
-        }
-    }
     if(Weapon||Cast||Blade)
     {
         const float F=1.f-G->Aim, Space=6.26f+G->Spread*3.19f;
@@ -789,13 +907,19 @@ void ACampusHud::GearPanel()
         Field(C-56,D+34,112*Fill,10,0,517,1024*Fill,96,Fill<1?Pale:Hue(Slot));
     }
     int ActiveCount=0;
-    for(int I=Ward;I<=Veil;I++)if(G->Remaining[I]>0||(I==Slot&&G->Cooldown[I]>0))
+    for(int I:Runes)if(G->Remaining[I]>0||(I==Slot&&G->Cooldown[I]>0))
     {
         const float X=L+38+44*ActiveCount++;
-        const float Fraction=G->Remaining[I]/(I==Veil?6.f:I==Ward?11.f:12.f);
+        const float Fraction=G->Remaining[I]/RuneDuration(I);
         Glow(X,HealthY-27,31,Tone(0x090B0C,.83f));
         GearIcon(I,X,HealthY-27,.96f,Fraction>0?Hue(I):Muted);
         if(Fraction>0)Field(X-16,HealthY-11,32*Fraction,4,0,517,1024*Fraction,96,Hue(I));
+    }
+    if(G->TorchOn())
+    {
+        const float X=L+38+44*ActiveCount;
+        Glow(X,HealthY-27,31,Tone(0x090B0C,.83f));
+        GearIcon(Torch,X,HealthY-27,.96f,Hue(Torch));
     }
     if(G->RunePulse>0)
     {
@@ -809,7 +933,6 @@ void ACampusHud::GearPanel()
         for(float P:{0.f,W})Glow(P,D,H*.837f,Alpha(Hue(G->IsPhasing()?Veil:Ward),K));
     }
     if(G->PulseFlash>.01f)Box(0,0,W,H,Alpha(Hue(Pulse),G->PulseFlash*.215f));
-    // Interaction hints live in Settings. The exploration HUD stays diegetic.
 }
 
 void ACampusHud::Meter()
@@ -847,24 +970,28 @@ void ACampusHud::ExamOverlay()
 {
     using namespace DreamExam;
     if(!Panel->ExamSheet||!Panel->ExamPrint||!Panel->CoverPrint)return;
-    const FVector2D Pointer=ExamDesk::Unproject(Panel->ExamSheet->GetRelativeTransform(),W,H,Mx,My);
     const bool Closed=Panel->Study==EStudyPhase::Closed;
-    const bool Over=Closed&&Pointer.X>0&&Pointer.X<1126&&Pointer.Y>0&&Pointer.Y<756;
-    if(!Panel->bCoverPrinted||(Closed&&Over!=Panel->bHoverCover))PrintCover(Pointer);
+    const FVector2D Pointer=ExamDesk::Unproject(Panel->ExamSheet->GetRelativeTransform(),W,H,Mx,My,Closed);
+    if(Closed)Hovered=ExamDesk::CoverAction(Pointer);
+    if(!Panel->bCoverPrinted||(Closed&&(Hovered==Open)!=Panel->bHoverCover))PrintCover(Pointer);
     if(Closed||Panel->Study==EStudyPhase::Sitting)
     {
-        if(Over)Hovered=(Pointer.X<=239&&Pointer.Y>=621)?Close:Open;
+        if(Closed)
+        {
+            const FVector2D Key=ExamDesk::Project(Panel->ExamSheet->GetRelativeTransform(),W,H,856,676,true);
+            InteractKey(Key.X,Key.Y);
+        }
         return;
     }
     if(!Panel->ExamQuestions.IsValidIndex(Panel->ExamIndex))return;
     // A still page is only printed once. The cached hit zones stay in paper
     // coordinates, even when the camera is easing in or the window resizes.
-    for(const auto& Zone:PaperZones)
-        if(Zone.Bounds.IsInside(Pointer)){Hovered=Zone.Id;break;}
+    Hovered=ExamDesk::ActionAt(PaperZones,Pointer);
     uint32 Hash=GetTypeHash(Panel->ExamQuestions[Panel->ExamIndex].Stem);
     auto Mix=[&](int V){Hash=HashCombineFast(Hash,GetTypeHash(V));};
     Mix(Panel->ExamIndex);Mix(Panel->bExamDone);Mix(Panel->RetryQuestions);
     Mix(int(Panel->Study));
+    Mix(FMath::RoundToInt(Panel->SheetTurn*60.f));
     Mix(Panel->ExamWarning>0);Mix(FMath::RoundToInt(Panel->ExamFlash*60.f));
     for(const int Answer:Panel->ExamSelected)Mix(Answer);
     for(const auto& Text:Panel->ExamQuestions[Panel->ExamIndex].Options)Mix(GetTypeHash(Text));
@@ -888,7 +1015,6 @@ void ACampusHud::ExamOverlay()
         PrintHash=Hash;LastPrintHover=Hovered;
         Panel->bPaperPrinted=true;
     }
-    Panel->HoverOption=Hovered>=OptionBase&&Hovered<OptionBase+4?Hovered-OptionBase:INDEX_NONE;
 }
 void ACampusHud::PrintCover(const FVector2D& Pointer)
 {
@@ -901,7 +1027,7 @@ void ACampusHud::PrintCover(const FVector2D& Pointer)
         TGuardValue<TObjectPtr<UCanvas>> Target(Canvas,TObjectPtr<UCanvas>(Surface));
         TGuardValue<float> Scale(S,float(Size.X/ExamDesk::Width));
         const auto Dark=Tone(0x153D37),Teal=Tone(0x43645A),Red=Tone(0x963A25);
-        const bool Hot=Panel->Study==EStudyPhase::Closed&&Pointer.X>0&&Pointer.X<1126&&Pointer.Y>0&&Pointer.Y<756;
+        const bool Hot=Panel->Study==EStudyPhase::Closed&&ExamDesk::CoverAction(Pointer)==DreamExam::Open;
         Panel->bHoverCover=Hot;
         Box(0,0,1126,756,Tone(0xE9E1C5));
         for(int I=0;I<18;++I)Sweep(-30,43*I-16,1220,83,Alpha(Teal,.028f),1,I%2?.85f:-1.56f);
@@ -925,8 +1051,8 @@ void ACampusHud::PrintCover(const FVector2D& Pointer)
         Glyph(TEXT("单项选择      八 题      满分一百分"),586,493,26,Teal,true,Kai);
         Line(118,620,1075,620,Teal);
         Glyph(TEXT("离座"),167,677,24,Teal,true,Kai);
-        Sweep(813,641,245,69,Hot?Red:Dark,1,-2.2f);
-        Glyph(TEXT("翻开试卷"),928,676,27,Silk,true,Kai);
+        Sweep(789,641,280,69,Hot?Red:Dark,1,-2.2f);
+        Glyph(TEXT("翻开试卷"),946,676,27,Silk,true,Kai);
         Chevron(1015,676,true,Silk);
     }
     UKismetRenderingLibrary::EndDrawCanvasToRenderTarget(this,Context);
@@ -949,7 +1075,7 @@ void ACampusHud::PrintExam()
     auto Hit=[&](int Id,float L,float T,float Width,float Height)
     {
         PaperZones.Add({Id,FBox2D(FVector2D(L,T),FVector2D(L+Width,T+Height))});
-        const bool Hot=Mx>=L&&Mx<L+Width&&My>=T&&My<T+Height;
+        const bool Hot=PaperZones.Last().Bounds.IsInsideOrOn(FVector2D(Mx,My));
         if(Hot)Hovered=Id;
         return Hot;
     };
@@ -1019,7 +1145,7 @@ void ACampusHud::PrintExam()
             MarkAnswer(U,V,true,8);
             continue;
         }
-        const bool Hot=Hit(IndexBase+I,U-24,V-22,48,44);
+        const bool Hot=Hit(IndexBase+I,U-28.9f,V-28,57.8f,56);
         const bool Here=Index==I;
         const bool Filled=Panel->ExamSelected[I]!=INDEX_NONE;
         const bool Correct=Panel->ExamSelected[I]==Panel->ExamQuestions[I].Correct;
@@ -1033,7 +1159,7 @@ void ACampusHud::PrintExam()
     {
         const bool Selected=Answer==I,Right=Graded&&I==Q.Correct;
         const float O=Y+ExamDesk::LineY(I);
-        const bool Hot=!Graded&&Hit(OptionBase+I,L,O-31,End-L,62);
+        const bool Hot=!Graded&&Hit(OptionBase+I,L-21,O-35.4f,End-L+38,70.8f);
         const auto Color=Graded&&Selected&&!Right?Rust:Jade;
         const bool Lit=Selected||Right;
         Line(L+12,O+34,End-6,O+34,Hair,1.f);
@@ -1079,7 +1205,9 @@ void ACampusHud::PrintExam()
         for(int I=0;I<Count;++I)
         {
             const float U=L+132+I*72;
-            Line(U-21,V+18,U+21,V+18,Hair);
+            const bool Hot=Panel->EditableQuestion(I)&&Hit(IndexBase+I,U-39,V-27,71,54);
+            if(Hot)Sweep(U-43,V-22,82,47,Alpha(Jade,.12f),1);
+            Line(U-21,V+18,U+21,V+18,Hot?Jade:Hair,Hot?2.f:1.f);
             Glyph(FString::FromInt(I+1),U-29,V-8,14,Faded,true,Numeral);
             if(Panel->ExamSelected[I]!=INDEX_NONE)
                 Glyph(FString::Chr(TCHAR('A'+Panel->ExamSelected[I])),U,V,24,Tone(0x17365D),true,Kai);
@@ -1088,7 +1216,7 @@ void ACampusHud::PrintExam()
     Line(L,Y+645,End,Y+645,Hair);
     auto Button=[&](int Id,float U,float Width,const TCHAR* Name,bool Main=false)
     {
-        const bool Hot=Hit(Id,U,Y+668,Width,55);
+        const bool Hot=Hit(Id,U-6,Y+661,Width+12,69);
         if(Main||Hot)Sweep(U-6,Y+665,Width+12,62,Main?(Hot?Tone(0x367768):Jade):Tone(0xDFD3B7),1,-1.74f);
         Glyph(Name,U+Width*.5f,Y+695,22,Main?Paper:InkBlack,true,Kai);
     };
@@ -1111,6 +1239,13 @@ void ACampusHud::PrintExam()
     {
         if(Panel->ExamNeighbour(-1)!=INDEX_NONE)Button(Back,End-396,158,TEXT("上一题"));
         Button(Next,End-220,220,AtEnd?(RetryMode?TEXT("检查订正"):TEXT("交卷")):TEXT("下一题"),true);
+    }
+    // Let a soft shadow cross the page without moving the printed hit targets.
+    if(Panel->SheetTurn>0)
+    {
+        const float T=Panel->SheetTurn/.26f;
+        const float Edge=Panel->PageTurn>0?W*T:W*(1.f-T);
+        Sweep(Edge-150,-4,300,H+8,Alpha(InkBlack,.076f*FMath::Sin(PI*T)),1);
     }
 }
 void ACampusHud::DrawHUD()
@@ -1157,7 +1292,10 @@ void ACampusHud::DrawHUD()
         case ECampusPage::Guide:Guide();break;
         case ECampusPage::Film:Film();break;
         case ECampusPage::Walk:
+            if(Panel->Walker->Gear->SmokeBlind>0)
+                Box(0,0,W,H,Tone(0xC0CDD0,Panel->Walker->Gear->SmokeBlind));
             if(!Panel->bQuiet&&!Panel->Walker->Gear->bWheel){Walk();Meter();}
+            if(Panel->Walker->Gear->Selected==DreamGear::Dusk)Scope(Panel->Walker->Gear->Aim);
             if(!Panel->bQuiet||Panel->Walker->Gear->bWheel)GearPanel();
             if(Panel->TravelFade>0)Box(0,0,W,H,Tone(0x090A0A,.98f*Ease(Panel->TravelFade/.42f)));
             if(Panel->PhotoFlash>0)Box(0,0,W,H,Tone(0xFFF7E4,.31f*Panel->PhotoFlash/.18f));

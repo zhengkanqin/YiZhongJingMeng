@@ -50,8 +50,10 @@ namespace
 void UDreamGear::LaunchParams(FVector& At,FVector& Velocity,float& Duration) const
 {
     const FRotator Look=Carrier->GetControlRotation().GetNormalized();
-    const float ChargeAmount=FMath::Min(1.f,Windup?CastPower:Recovery);
-    const double Speed=bHighToss?805.+565.*ChargeAmount:591.+497.*ChargeAmount;
+    const float ChargeAmount=FMath::Clamp(Windup?CastPower:Recovery,0.f,1.f);
+    // The preview and the live canister share the same speed curve and cap.
+    const float ChargeCurve=FMath::InterpEaseInOut(0.f,1.f,ChargeAmount,1.35f);
+    const double Speed=bHighToss?590.+1450.*ChargeCurve:430.+1100.*ChargeCurve;
     // Blend out loft as the camera approaches vertical to keep forward throws
     // forward. The same launch pose is used by the hand animator in DreamView.
     const double Loft=(bHighToss?29.5:4.5)*FMath::Clamp(1.-FMath::Abs(Look.Pitch)/90.,0.,1.);
@@ -166,7 +168,7 @@ void UDreamGear::UpdateForecast()
 
     if(!ArcDashes->IsVisible())
     {
-        const FLinearColor Ink=bHighToss?FLinearColor(.28,.83,1.93):FLinearColor(1.,.81,.49);
+        const FLinearColor Ink=bHighToss?FLinearColor(.28f,.83f,1.93f):FLinearColor(1.f,.81f,.49f);
         Paint(ArcDashes,Ink,.83f);
         Paint(ArcRing,Ink,1.41f);
         Paint(ArcBounce,Ink,1.08f);

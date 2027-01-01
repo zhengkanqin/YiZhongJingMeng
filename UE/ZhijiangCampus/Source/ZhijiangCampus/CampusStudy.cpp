@@ -31,13 +31,12 @@ void ACampusGuide::PositionSeated(float Dt)
         {
             Study=EStudyPhase::Writing;
             ExamCover->SetVisibility(false);
+            ExamPen->SetRelativeTransform(RestPose());
         }
     }
     const float Sit=FMath::SmoothStep(0.f,SitDuration,ExamEntry);
     const float Open=FMath::SmoothStep(0.f,OpenDuration,OpeningTime);
     const double Lean=FMath::SmoothStep(.16f,.92f,Sit);
-    const float Turn=PageTurn*FMath::Sin(SheetTurn/.26f*PI);
-    const double Breath=FMath::Sin(GetWorld()->GetTimeSeconds()*1.64);
     const int Room=CampusRooms::Find(SeatTarget);
     const double DeskYaw=Room>=0?CampusRooms::Rooms[Room].Heading:ExamLook.Yaw;
     const auto Target=FRotator(-54.-19.*Open,DeskYaw,0).Quaternion();
@@ -52,27 +51,31 @@ void ACampusGuide::PositionSeated(float Dt)
     Lens->SetFieldOfView(FMath::Lerp(ExamSavedFov,67.f,Sit));
     int32 WidthPx=0,HeightPx=0;
     GetViewportSize(WidthPx,HeightPx);
-    if(WidthPx>0&&HeightPx>0)Lens->SetFirstPersonFieldOfView(LensFov(WidthPx,HeightPx));
+    if(WidthPx>0&&HeightPx>0)
+    {
+        // MaintainYFOV derives vertical FOV from the authored aspect ratio.
+        // Keep it in sync with the viewport so the horizontal paper projection
+        // used for hit testing survives a resize, including a narrow window.
+        Lens->SetAspectRatio(float(WidthPx)/HeightPx);
+        Lens->SetFirstPersonFieldOfView(LensFov(WidthPx,HeightPx));
+    }
     const float Approach=FMath::SmoothStep(.29f,1.f,Sit);
-    ExamSheet->SetRelativeLocationAndRotation(FVector(43.5+4.*(1.-Open)+3.*(1-Approach),-.58+.518*Turn,
-        .41+.027*Breath-39.*(1.-Approach)),FRotator(64.+14.9*Open-11.*(1.-Approach),-.41+.52*Turn,.64-.73*Turn));
+    ExamSheet->SetRelativeLocationAndRotation(FVector(43.5+4.*(1.-Open)+3.*(1-Approach),-.58,
+        .41-39.*(1.-Approach)),FRotator(64.+14.9*Open-11.*(1.-Approach),-.41,.64));
     const bool Visible=Approach>.02f;
     ExamSheet->SetVisibility(Visible);
     ExamCover->SetVisibility(Visible&&Study!=EStudyPhase::Writing);
-    ExamPen->SetVisibility(Visible);
-    const float Grasp=FMath::SmoothStep(.54f,.98f,Open);
-    ExamHand->SetVisibility(Grasp>.01f);
+    // Bring the already gripped pen in from below the desk. The wrist and
+    // barrel remain rigidly joined during both the entry and the stroke.
+    const float Grasp=FMath::SmoothStep(.55f,.98f,OpeningTime/OpenDuration);
+    ExamPen->SetVisibility(Visible&&Grasp>0,true);
     if(Study!=EStudyPhase::Writing)
     {
-        // The pen lies on the desk until the cover is almost off the page.
-        const FQuat From=FQuat::FindBetweenNormals(FVector(-.36,.58,.736).GetSafeNormal(),
-            FVector(1.,-.14,0.).GetSafeNormal());
-        const FQuat Tilt=FQuat::Slerp(From,FQuat::Identity,Grasp);
-        const FVector Rest(-8.2,25.1,.012);
-        ExamNib=FMath::Lerp(Rest,OnPage(1018,LineY(0)+11.,.95),double(Grasp));
-        ExamNib.Z+=FMath::Sin(Grasp*PI)*2.479;
-        ExamPen->SetRelativeLocationAndRotation(ExamNib,Tilt);
-        ExamHand->SetRelativeLocationAndRotation(ExamNib+FVector(-7,14,3)*(1.-Grasp),FQuat::Identity);
+        const FTransform Rest=RestPose();
+        FVector Nib=Rest.GetLocation()+FVector(-24.,14.,.88)*(1.-Grasp);
+        Nib.Z+=FMath::Sin(Grasp*PI)*1.76;
+        ExamPen->SetRelativeLocationAndRotation(Nib,
+            FQuat::Slerp(FRotator(-6,11,0).Quaternion(),Rest.GetRotation(),Grasp));
     }
 }
 
@@ -104,7 +107,7 @@ void ACampusGuide::FoldCover(float Fraction)
             const double Angle=FMath::Min(double(PI),Arc/Radius);
             const double Sin=FMath::Sin(Angle),Cos=FMath::Cos(Angle);
             const double Y=-21.+42.*U-Arc+Radius*Sin-FMath::Max(0.,Arc-PI*Radius);
-            const double Lift=.135+Radius*(1.-Cos)+.39*FMath::Pow(U,20.)*FMath::Pow(V,7.)*(1.-Fraction);
+            const double Lift=ExamDesk::CoverLift(U*ExamDesk::Width,V*ExamDesk::Height,Fraction)+Radius*(1.-Cos);
             Points.Emplace(14.-28.*V,Y,Lift);
             Normals.Emplace(0,-Sin,Cos);
             UV.Emplace(U,V);

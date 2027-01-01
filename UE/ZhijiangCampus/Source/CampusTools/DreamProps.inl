@@ -90,6 +90,14 @@ UMaterial* PropMaterial(const FString& Key,FInput& Input)
         const bool Soft=Key==TEXT("Glove")||Key==TEXT("Cloth")||Key==TEXT("Ripstop");
         Spec->R=Soft?.072f:Key==TEXT("Grip")?.152f:Key==TEXT("Paper")?.125f:.38f;
         D->Specular.Connect(0,Spec);
+        if(Key==TEXT("Parker")||Key==TEXT("SilkSteel"))
+        {
+            // The long axis of the UVs follows the brushed finish. At lower
+            // quality settings UE falls back to the same isotropic roughness.
+            auto* Brush=Node<UMaterialExpressionConstant>(M,-280,714);
+            Brush->R=Key==TEXT("SilkSteel")?.52f:.29f;
+            D->Anisotropy.Connect(0,Brush);
+        }
     }
     if(auto* V=Channel(3,false))D->EmissiveColor.Connect(0,V);
     if(auto* V=Channel(4,true))

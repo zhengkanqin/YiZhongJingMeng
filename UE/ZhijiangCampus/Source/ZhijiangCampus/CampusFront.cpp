@@ -26,6 +26,7 @@ void ACampusGuide::SetPage(ECampusPage Next)
         if(Next==ECampusPage::Cover&&Walker->Gear->Selected)Walker->Gear->Select(0,true);
     }
     Page=Next;
+    bBindings=bListening=bConfirmDefaults=false;
     PageTime=FocusAge=DialogAge=0;
     if(Page==ECampusPage::Cover&&Old!=Page)PageTime=.5f;
     FrameStart=0;FrameAverage=0;
@@ -133,6 +134,7 @@ FString ACampusGuide::ValueLabel(int Row) const
         case 11:return LookSpeed<.09f?TEXT("低"):LookSpeed<.135f?TEXT("中"):TEXT("高");
         case 8: return TimeLabel();
         case 13:return bLights?TEXT("开"):TEXT("关");
+        case 19:return TEXT("自定义");
     }
     return FString();
 }
@@ -184,6 +186,15 @@ void ACampusGuide::Activate(int Action)
             if(Action>=Base&&Action<Base+RowCount)
             {
                 Choice=Action-Base;
+                if(Rows[Choice].Action==19)
+                {
+                    bBindings=true;
+                    bListening=bConfirmDefaults=bPointer=false;
+                    BindingGroup=BindingFocus=0;
+                    BindingNote.Reset();
+                    if(auto* H=Cast<ACampusHud>(GetHUD()))H->Hovered=INDEX_NONE;
+                    return;
+                }
                 Adjust(Rows[Choice].Action,Base==AdjustLeft?-1:1);
                 return;
             }
@@ -215,6 +226,7 @@ void ACampusGuide::Activate(int Action)
 void ACampusGuide::MenuInput()
 {
     using namespace DreamMenu;
+    if(Page==ECampusPage::Guide&&bBindings){BindingInput();return;}
     auto Press=[this](FKey K){return WasInputKeyJustPressed(K);};
     const bool Click=Press(EKeys::LeftMouseButton);
     const bool Back=Press(EKeys::Escape)||Press(EKeys::BackSpace)||Press(EKeys::RightMouseButton)||Press(EKeys::Gamepad_FaceButton_Right);
@@ -224,8 +236,8 @@ void ACampusGuide::MenuInput()
     const bool Down=Press(EKeys::Down)||Press(EKeys::S)||Press(EKeys::Gamepad_DPad_Down);
     const bool Left=Press(EKeys::Left)||Press(EKeys::A)||Press(EKeys::Gamepad_DPad_Left);
     const bool Right=Press(EKeys::Right)||Press(EKeys::D)||Press(EKeys::Gamepad_DPad_Right);
-    const bool Prev=Press(EKeys::Q)||Press(EKeys::PageUp)||Press(EKeys::MouseScrollUp)||Press(EKeys::Gamepad_LeftShoulder);
-    const bool Next=Press(EKeys::E)||Press(EKeys::PageDown)||Press(EKeys::MouseScrollDown)||Press(EKeys::Gamepad_RightShoulder);
+    const bool Prev=Press(EKeys::Q)||Press(EKeys::PageUp)||Press(EKeys::Gamepad_LeftShoulder);
+    const bool Next=Press(EKeys::E)||Press(EKeys::PageDown)||Press(EKeys::Gamepad_RightShoulder);
     const bool Nav=Up||Down||Left||Right||Next||Prev||Accept||Back;
     if(Nav)bPointer=false;
     if(Click)
@@ -244,7 +256,7 @@ void ACampusGuide::MenuInput()
         if(Accept)Activate(ConfirmChoice?Confirm:Cancel);
         return;
     }
-    if(Press(EKeys::M))
+    if(Press(EKeys::M)||(Page==ECampusPage::Album&&bMapMode&&Press(KeyFor(EKeys::M))))
     {
         if(Page==ECampusPage::Album)Dismiss();else Activate(1);
         return;

@@ -16,6 +16,7 @@ class UStaticMeshComponent;
 class UTextureRenderTarget2D;
 class UProceduralMeshComponent;
 class UCampusDoors;
+struct FCampusInteraction;
 
 enum class ECampusPage : uint8 { Cover, Walk, Album, Guide, Film, Storm, Exam };
 enum class EStudyPhase : uint8 { Away, Sitting, Closed, Opening, Writing };
@@ -30,6 +31,8 @@ public:
     virtual void PlayerTick(float DeltaSeconds) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     void Visit(int Index);
+    FKey KeyFor(FKey Default) const;
+    FString KeyLegend(FKey Default) const;
 
 private:
     UPROPERTY(Transient) TObjectPtr<ACampusWalker> Walker;
@@ -65,6 +68,7 @@ private:
     UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> Street;
     int RoomNumber() const;
     bool AtBoard() const;
+    FCampusInteraction FindInteraction() const;
     void UseNearby();
     bool AtDesk() const;
     void BeginExam();
@@ -81,6 +85,13 @@ private:
     DreamMenu::EDialog Dialog=DreamMenu::EDialog::None;
     int HomeChoice=0, ConfirmChoice=0, SavedGuideChoice=0;
     bool bAlbumFromSettings=false, bMapMode=false, bPointer=false, bHasMouse=false;
+    TMap<FKey,FKey> CustomKeys;
+    bool bBindings=false,bListening=false,bConfirmDefaults=false;
+    int BindingGroup=0,BindingFocus=0;
+    FString BindingNote;
+    void BindingInput();
+    void ReadBindings(const TArray<FString>& Data);
+    void WriteBindings(FString& Data) const;
     float LastMouseX=0,LastMouseY=0,FocusAge=0,DialogAge=0;
     void OpenEntry(int Index);
     void OpenDialog(DreamMenu::EDialog Next);
@@ -151,11 +162,11 @@ private:
     void PositionSeated(float Dt);
     void ShadeExam();
     FVector SeatTarget=FVector::ZeroVector;
-    bool NearestDesk(FVector& EyePosition) const;
-    FVector ExamNib=FVector::ZeroVector;
-    int HoverOption=INDEX_NONE,PageTurn=0;
+    bool NearestDesk(FVector& EyePosition,FVector* Table=nullptr) const;
+    FTransform ExamStrokeStart=FTransform::Identity;
+    int PageTurn=0;
     float SheetTurn=0.f,ExamEntry=0.f;
-    float SavedFirstFov=75.f;
+    float SavedFirstFov=75.f,SavedDeskAspect=16.f/9.f;
     bool bPaperPrinted=false;
     void ClearDesk();
     TArray<struct FExamQuestion> ExamQuestions;
@@ -206,7 +217,9 @@ private:
     void PaperTick(int Stage);
     bool PaperAudit(int Stage) const;
     TArray<FString> PreviousStems;
-    static constexpr int LastControlStage=741;
+    static constexpr int LastControlStage=766;
+    FVector TestThrowRange=FVector::ZeroVector;
+    float TestWallContact=0;
     void ControlStage(int Stage);
     void ControlTick(int Stage,int Frames);
     bool ControlAudit(int Stage) const;

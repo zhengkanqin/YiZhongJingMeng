@@ -86,7 +86,9 @@ void UDreamStorm::Enter(ACampusWalker* Actor)
                 auto* Material=Paint(Part,FLinearColor::White,0.f,Slot);
                 if(!Material)continue;
                 Figure.Add(Material);
-                if(Part->GetMaterialSlotNames()[Slot]==TEXT("M_GlassLens"))Lenses=Material;
+                const FName Name=Part->GetMaterialSlotNames()[Slot];
+                if(Name==TEXT("M_GlassLens"))Lenses=Material;
+                if(Name==TEXT("M_WatcherEye"))Eyes=Material;
             }
         }
         Watcher->SetVisibility(false,true);
@@ -143,7 +145,7 @@ void UDreamStorm::Exit()
 }
 bool UDreamStorm::Valid() const
 {
-    return IsValid(Watcher)&&IsValid(Head)&&Horizon&&Lenses&&Figure.Num()>=7
+    return IsValid(Watcher)&&IsValid(Head)&&Horizon&&Lenses&&Eyes&&Figure.Num()>=8
         &&Wet.Num()==4&&Outside&&Inside&&Lamp&&DeskFill&&Bolt&&Watcher->IsVisible()==bVisible&&Head->IsVisible()==bVisible;
 }
 void UDreamStorm::Frame(float Dt,float TargetTime)
@@ -196,6 +198,7 @@ void UDreamStorm::Frame(float Dt,float TargetTime)
             for(const auto& M:Figure)
                 M->SetScalarParameterValue(TEXT("Strength"),.526f+F*1.59f+.429f*Glimpse);
             if(Lenses)Lenses->SetScalarParameterValue(TEXT("Age"),.136f+.753f*Tilt-.369f*Flinch);
+            if(Eyes)Eyes->SetScalarParameterValue(TEXT("Age"),T);
         }
     }
     if(Bolt)

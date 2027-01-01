@@ -42,8 +42,8 @@ namespace CampusFrontTests
             {EKeys::Down,P::Cover,0,D::None}, // 425
             {EKeys::Enter,P::Walk,-1,D::None}, // 426
             {EKeys::Escape,P::Guide,0,D::None}, // 427
-            {EKeys::Up,P::Guide,11,D::None}, // 428
-            {EKeys::Left,P::Guide,10,D::None}, // 429
+            {EKeys::Up,P::Guide,12,D::None}, // 428
+            {EKeys::Left,P::Guide,11,D::None}, // 429
             {EKeys::Enter,P::Cover,0,D::None}, // 430
             {EKeys::Up,P::Cover,4,D::None}, // 431
             {EKeys::F1,P::Guide,0,D::None}, // 432
@@ -74,7 +74,7 @@ namespace CampusFrontTests
             {EKeys::LeftMouseButton,P::Album,-1,D::None}, // 457
             {EKeys::LeftMouseButton,P::Album,0,D::None}, // 458
             {EKeys::LeftMouseButton,P::Album,0,D::None}, // 459
-            {EKeys::LeftMouseButton,P::Guide,7,D::None}, // 460
+            {EKeys::LeftMouseButton,P::Guide,8,D::None}, // 460
             {EKeys::LeftMouseButton,P::Cover,4,D::None}, // 461
             {EKeys::LeftMouseButton,P::Walk,-1,D::None}, // 462
             {EKeys::Escape,P::Guide,0,D::None}, // 463
@@ -86,8 +86,8 @@ namespace CampusFrontTests
         };
         static const FStep FromHome[]={
             {EKeys::F1,P::Guide,0,D::None},       // 480
-            {EKeys::Up,P::Guide,11,D::None},
-            {EKeys::Left,P::Guide,10,D::None},
+            {EKeys::Up,P::Guide,12,D::None},
+            {EKeys::Left,P::Guide,11,D::None},
             {EKeys::Enter,P::Film,-1,D::None},
             {EKeys::Escape,P::Cover,4,D::None},
             {EKeys::F1,P::Guide,0,D::None},
@@ -119,7 +119,8 @@ void ACampusHud::TestPointer()
 {
     if(!Panel->TourSequence.IsValidIndex(Panel->TourStep))return;
     // In the gear case Tab opens first, then the pointer clicks the row on frame 12.
-    if(Panel->TourFrames>(Panel->TourSequence[Panel->TourStep]==675?14:5))return;
+    const int Stop=Panel->TourSequence[Panel->TourStep];
+    if(Panel->TourFrames>(Stop==675?14:Stop==766?23:5))return;
     const float Base=(H-900)*.5f,Menu=FMath::Max(.068f*W,(W-1784)*.66f);
     const float C=W*.5f,Mid=H*.5f,X=C-614,Y=Mid-402;
     switch(Panel->TourSequence[Panel->TourStep])
@@ -129,9 +130,9 @@ void ACampusHud::TestPointer()
         case 451: Mx=Menu+191;My=Base+362;break;
         case 452: Mx=C;My=Mid+65;break;
         case 453: Mx=Menu+191;My=Base+673;break;
-        case 454: Mx=X+341;My=Y+207;break;
-        case 455: Mx=X+581;My=Y+207;break;
-        case 456: Mx=X+581;My=Y+327;break;
+        case 454: Mx=X+288;My=Y+239;break;
+        case 455: Mx=X+510;My=Y+239;break;
+        case 456: Mx=X+510;My=Y+419;break;
         case 457: Mx=X+125;My=Y+719;break;
         case 458: Mx=C+526;My=Mid+357;break;
         case 459: Mx=C+194;My=Mid+357;break;
@@ -142,7 +143,12 @@ void ACampusHud::TestPointer()
         case 466: Mx=C-112;My=Mid+65;break;
         case 468: Mx=C+112;My=Mid+65;break;
         case 486: Mx=X+610;My=Y+719;break;
-        case 675: Mx=C-435;My=Mid;break; // Reed
+        case 675: Mx=C-435;My=Mid-27;break; // Reed
+        case 766:
+            if(Panel->TourFrames<8)return;
+            if(Panel->TourFrames<14){Mx=X+1014;My=Y+509;}
+            else {Mx=X+245;My=Y+227;}
+            break;
         case 578:case 588:case 593:
         {
             if(!Panel->ExamSheet)return;

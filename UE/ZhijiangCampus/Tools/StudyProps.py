@@ -28,6 +28,12 @@ def handwriting(g):
     cord(g,[axis*t+n*w for t,w in ((13.21,.376),(13.09,.618),(11.81,.71),(10.71,.762),(9.9,.64))],
          .105,'ebc986','Parker',12,5)
     g.oval(axis*9.91+n*.584,(.154,.162,.175),'b69157','Parker')
+    for i in range(6):
+        body(12.15+i*.095,12.19+i*.095,.481,'a7915a','Parker')
+    # Pinstripe along the clip and a small enamel button on the push cap.
+    cord(g,[axis*t+n*w for t,w in ((13.1,.718),(11.81,.814),(10.71,.867),(10.06,.778))],
+         .034,'36525a','Oxide',7,4)
+    body(14.225,14.27,.193,'15636a','Oxide',.155)
     g.start('ExamGlove')
     rig.hand(g,[(-10.12,12.71,4.27,2.72,2.87),(-9.7,11.26,4.2,3.1,3.21),
         (-8.34,9.37,3.86,3.073,3.16),(-6.95,7.91,3.72,3.16,3.08),
@@ -86,16 +92,66 @@ def desk(g):
     cover(4.98,.46,.494,5.23,9.17,.067,'e1dac6')
     for i in range(3):
         cover(3.67+i*1.21,.48,.538,.032,7.62,.031,'977456','Print')
+    # Visible waxed stitches and gilded rules, all registered to the tilted book.
+    for side in (-1,1):
+        cover(4.98,.46+4.311*side,.541,4.81,.053,.026,'977456','Print')
+        cover(4.98+2.39*side,.46,.541,.053,8.62,.026,'977456','Print')
+        cover(0,side*5.77,.471,21.47,.086,.055,'b29c69','Print')
+        cover(10.69*side,0,.471,.085,11.58,.055,'b29c69','Print')
+    for i in range(18):
+        a=-10.48+i*1.207
+        cord(g,[c+R@g.vec((a+x,6.324,z)) for x,z in [(0,.47),(.095,.621),(.561,.619),(.702,.47)]],
+             .037,'baa77b','Cloth',5,2)
+    # Ginkgo leaf pressed onto the cloth in gold foil, echoing the HUD.
+    def foil(x,y):
+        return c+R@g.vec((x,y,.473))
+    cord(g,[foil(-8.02,-1.76),foil(-6.69,-.42),foil(-5.21,.08)],.061,'d1ad6b','Print')
+    for sign in (-1,1):
+        def blade(t):
+            r=4.02-.771*t**2-.206*cos(14*pi*t)-.32*cos(4*pi*t)
+            return (-5.29+r*cos(t*1.068),.076+sign*r*sin(t*1.068))
+        strip(g,'Print','b19656',[[foil(-5.28*(1-f)+x*f,.076*(1-f)+y*f)
+              for x,y in (blade(t) for t in np.linspace(.024,1,46))] for f in (.025,1.)],g.Z)
+        for t in np.linspace(.052,.956,7):
+            x,y=blade(t)
+            g.segment(foil(-5.29,.076)+g.Z*.022,foil(x,y)+g.Z*.022,.042,.026,'d9c190','Print',0)
     cover(-12.5,.26,-.21,3.18,.689,.077,'b8321e','Cloth')
     def pencil(t):
-        return g.vec((t,-22.72+.128*t,.932))
+        return g.vec((t,-22.72+.128*t,.677))
     g.tube(pencil(-9.18),pencil(5.13),.404,'d39d46','Bamboo',6,lip=0)
     g.tube(pencil(5.13),pencil(6.73),.404,'d4b984','Bamboo',6,r2=.086,lip=0)
     g.tube(pencil(6.73),pencil(7.11),.094,'323635','Grip',8,r2=.012,lip=0)
     g.tube(pencil(-9.99),pencil(-9.18),.425,'a88961','Parker',16,lip=.061)
     g.tube(pencil(-10.51),pencil(-9.99),.397,'af5340','Grip',16,lip=.096)
+    for t in (-9.94,-9.79,-9.46,-9.31):
+        g.tube(pencil(t),pencil(t+.068),.442,'d0ab6d','Parker',16,lip=.016)
+    for side in (-1,1):
+        offset=g.vec((-.128*side*.18,side*.18,.346))
+        g.segment(pencil(-9.169)+offset,pencil(5.116)+offset,.062,.023,'8a4d2d','Print',0)
+    g.emboss(pencil(-8.43)+g.vec((0,.119,.374)),'2B  ZJ-07',.112,'453426','Print',-1,
+             g.angle(7.294)@g.rot(g.X,90))
     g.box((9.19,26.24,-.14),(2.52,5.21,.963),'c0c3b8','Grip',.198,g.angle(-12))
     g.box((9.16,26.21,-.11),(2.64,3.21,1.018),'273c45','Paper',.115,g.angle(-12))
+    sleeve=g.vec((9.16,26.21,.42))
+    for side in (-1,1):
+        for offset,width in ((1.39,.103),(1.21,.048)):
+            g.box(sleeve+g.angle(-12)@g.vec((0,side*offset,0)),(2.563,width,.04),
+                  'dcc17e','Print',0,g.angle(-12))
+    g.emboss(sleeve+g.angle(-12)@g.vec((-.19,-.94,.016)),'ZJ-01',.245,'e0d9c2',
+             'Print',-1,g.angle(78)@g.rot(g.X,90))
+    # Graduations follow the bevel of a slim 15 cm wooden ruler.
+    ruler=g.vec((18.82,8.29,-.394))
+    pose=g.angle(-3.04)
+    g.box(ruler,(2.77,16.31,.369),'bf945c','Bamboo',.117,pose)
+    for i in range(151):
+        length=.917 if not i%10 else .609 if not i%5 else .337
+        y=-7.5+i*.1
+        g.box(ruler+pose@g.vec((1.29-.5*length,y,.192)),(length,.041,.024),'593e29','Print',0,pose)
+        if not i%10:
+            label=str(i//10)
+            g.emboss(ruler+pose@g.vec((-.396,y-(.103 if len(label)==1 else .228),.197)),
+                     label,.197,'4a3025','Print',-1,pose@g.angle(90)@g.rot(g.X,90))
+    g.box(ruler+pose@g.vec((-.849,0,.192)),(.049,15.996,.024),'854a36','Print',0,pose)
     # Marker cap with its own gilt clip on the far side of the desk.
     for x,l,r,col in [(0,5.,.69,'203d3e'),(5.,.25,.721,'b99556'),(5.25,.28,.68,'254e4c')]:
         g.tube((14.96,-14.+x,.141),(14.96,-14.+x+l,.141),r,col,'Parker',22,lip=.051)

@@ -15,6 +15,16 @@ def receiver(g,compact):
     g.tube((n-.851,0,-1.201),(n+.037,0,-1.201),.439,g.iron,'Parker',24)
     g.ring((n+.033,0,-1.201),.306,.049,g.ti)
     guard(g,0)
+    if compact:
+        g.tube((n+.96,0,.515),(n+2.14,0,.515),.977,g.ash,'Parker',24,cap=False)
+        g.ring((n+2.16,0,.515),1.005,.119,g.tin,'Parker',n=28)
+        for side in (-1,1):
+            g.box((n+1.54,side*.83,.515),(.53,.12,.24),'c58a4e','Print',.018,g.angle(0,8))
+    else:
+        g.tube((n+.88,0,.515),(n+2.84,0,.515),1.08,'4b5357','Parker',28,cap=False)
+        for j in range(4):
+            g.ring((n+1.17+j*.39,0,.515),1.12,.06,g.iron,'Parker',n=28)
+        g.ring((n+2.81,0,.515),.946,.134,g.ti,'SilkSteel',n=36)
     for side in (-1,1):
         for j in range(3):
             g.box((-1.23+j*.366,1.828*side,-2.081),(.13,.073,.384),
@@ -46,11 +56,25 @@ def trigger(g,long):
              '14171a','Parker',12,3)
 
 def slide(g,n,f,w,compact):
-    # Milled angular shoulders and a scalloped back plate.
-    g.box((n-.178,0,.409),(.186,2.173,1.774),'151e23','Parker',.073)
-    g.box((n-.289,0,.39),(.101,1.961,1.483),'232d37','Oxide',.042)
-    for i in range(4):
-        g.box((n-.349,0,-.102+i*.286),(.051,1.67,.086),'090e13','Grip',.016)
+    if compact:
+        g.box((n-.178,0,.409),(.186,2.173,1.774),'151e23','Parker',.073)
+        g.box((n-.289,0,.39),(.101,1.961,1.483),'232d37','Oxide',.042)
+        for i in range(4):
+            g.box((n-.349,0,-.102+i*.286),(.051,1.67,.086),'090e13','Grip',.016)
+    else:
+        # A circular aperture moves with the long slide, with bronze witness
+        # inserts and an exposed spur against a recessed breech.
+        eye=(n+.81,0,2.189)
+        g.ring(eye,.823,.191,'151c23','Oxide',n=48,s=12)
+        g.ring(g.vec(eye)-g.X*.183,.836,.032,'dfb065','SilkSteel',n=48,s=8)
+        g.box((n-.094,0,.12),(.29,1.74,1.86),'13181c','Oxide',.12)
+        for side in (-1,1):
+            g.box((n+.82,side*.97,1.918),(1.254,.536,.863),g.ash,'Parker',.106,g.rot(g.X,side*14))
+            g.tube((n+.18,.99*side,2.076),(n+.126,.99*side,2.076),.083,'f19740','Glow',12)
+            g.segment((n-.285,.39*side,-.316),(n-1.28,.39*side,1.05),.281,.518,g.tin,'SilkSteel',.072)
+        g.tube((n-1.229,-.51,1.024),(n-1.229,.51,1.024),.397,'5c5146','Parker',24)
+        for k in range(6):
+            g.box((n-1.62,-.405+.161*k,1.027),(.08,.067,.454),'c6a572','Parker',.012)
     for side in (-1,1):
         g.box((n-.117,side*(w-.27),.133),(.147,.156,1.584),'78817f','Parker',.064)
         g.box((n+.209,side*.798,1.799),(.443,.81,.113),'171b20','Oxide',.044)
@@ -61,8 +85,12 @@ def slide(g,n,f,w,compact):
     g.box((3.24,.419,1.864),(3.453,1.189,.067),'293239' if compact else '777978','Parker',.031)
     for u in range(4):
         g.box((1.976+u*.341,.39,1.909),(.129,.706,.041),g.brass if u==0 else g.deep,'Print',.009)
-    for j in range(9):
-        g.box((6.46+j*.588,0,1.794),(.331,1.451,.09),g.ash if compact else '818484','Parker',.034)
+    if compact:
+        for j in range(9):
+            g.box((6.46+j*.588,0,1.794),(.331,1.451,.09),g.ash,'Parker',.034)
+    else:
+        g.box((10.27,0,1.78),(8.37,.7,.173),'283137','Oxide',.047)
+        g.box((10.27,0,1.87),(8.19,.083,.052),'d7a467','SilkSteel',.015)
     # Warm inserts are recessed against a cooler plate so the top post stays visible.
     g.box((f-1.551,0,2.175),(.038,.256,.325),'f86e31','Glow',.012)
 
@@ -101,6 +129,12 @@ def sight(g,x,h,scope):
         g.ring((x-3.63,0,h),2.397,.091,'a67741','Parker',n=49,s=9)
         for k in range(9):
             g.ring((x-2.941+.401*k,0,h),2.237,.044,'192125','Grip',n=42,s=5)
+        # A proper rubber eyecup and glare hood frame the optic without
+        # occluding the lens, so the high-magnification view reads as a scope.
+        g.ring((x-6.36,0,h),2.35,.19,'151b20','Grip',n=52,s=7)
+        g.ring((x+6.26,0,h),2.46,.12,'b1844e','Parker',n=52,s=8)
+        for side in (-1,1):
+            g.box((x-4.94,side*2.28,h),(1.02,.11,1.02),'c58b48','Print',.012,g.rot(g.X,side*18))
 
 def long_body(g,marks):
     guard(g,-1.19)

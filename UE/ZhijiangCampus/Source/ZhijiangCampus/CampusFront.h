@@ -21,15 +21,10 @@ namespace DreamMenu
     // 20..55 are album pages in the original UI.
     inline constexpr int Home=100, Cancel=110, Confirm=111, AdjustLeft=120, AdjustRight=140;
     inline constexpr int MaxFps[]={60,75,90,120,144,0};
-    struct FSetting { int Action; const TCHAR* Label; const TCHAR* Key; };
+    struct FSetting { int Action; const TCHAR* Label; };
     inline constexpr FSetting Rows[]={
-        {7,TEXT("画质预设"),TEXT("G")},
-        {17,TEXT("帧率上限"),TEXT("")},
-        {18,TEXT("显示帧率"),TEXT("")},
-        {9,TEXT("环境音效"),TEXT("B")},
-        {11,TEXT("鼠标灵敏度"),TEXT("")},
-        {8,TEXT("游览时段"),TEXT("T")},
-        {13,TEXT("室内总灯"),TEXT("F")},
+        {7,TEXT("画质预设")},{17,TEXT("帧率上限")},{18,TEXT("显示帧率")},{9,TEXT("环境音效")},
+        {11,TEXT("鼠标灵敏度")},{8,TEXT("游览时段")},{13,TEXT("室内总灯")},{19,TEXT("按键绑定")},
     };
     inline constexpr int RowCount=UE_ARRAY_COUNT(Rows);
     struct FLink { int Action; const TCHAR* Label; };
@@ -46,4 +41,13 @@ namespace DreamMenu
     inline constexpr int LinkCount=UE_ARRAY_COUNT(Links);
     inline constexpr int Total=RowCount+LinkCount;
     inline constexpr int Wrap(int Index,int Num){return (Index%Num+Num)%Num;}
+}
+
+namespace CampusKeys
+{
+    struct FBinding { FKey Default; const TCHAR* Label; };
+    inline constexpr const TCHAR* Groups[]={TEXT("移动与视角"),TEXT("交互与游览"),TEXT("装备与快捷栏")};
+    inline constexpr int GroupCount=UE_ARRAY_COUNT(Groups);
+    inline constexpr int GroupAction=810,RowAction=820,Restore=850,Back=851;
+    TConstArrayView<FBinding> Bindings(int Group);
 }
