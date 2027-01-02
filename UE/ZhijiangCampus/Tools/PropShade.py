@@ -6,11 +6,11 @@ cloud against a deterministic sequence of directions. Keep emissive markings cle
 from math import pi,cos,sin,sqrt
 import numpy as np
 
-def near_shade(parts,step=.16,rays=42):
+def near_shade(parts,step=.16,rays=42,materials=('Parker','Glove','Ripstop','Grip','Oxide','Cloth','SilkSteel')):
     keep=[]
     for part in parts:
         for mat,chunks in part.items():
-            if mat in ('Parker','Glove','Ripstop','Grip','Oxide','Cloth','SilkSteel'):
+            if mat in materials:
                 keep.extend(chunks)
     if not keep:return
     base=np.concatenate([a[:,:6] for a,i in keep])
@@ -62,13 +62,32 @@ def near_shade(parts,step=.16,rays=42):
         a[:,8:11]*=brightness[:,None]
 
 def bake(models,selected):
+    if 'Broom' in selected:
+        near_shade([models['Broom']],.139,38,('BroomCane','BroomStraw','BroomCord'))
+    if 'WatcherHead' in selected or 'Watcher' in selected:
+        # Bake the moving parts independently. Cast short contact shadows
+        # from the frames and the fringe, leaving the lenses and eyes clear.
+        # A neutral, translated head shades the cowl under the chin only.
+        head=models['WatcherHead']
+        if 'Watcher' in selected:
+            skull=head['Umbra'][0]
+            neutral=skull[0].copy()
+            neutral[:,:3]+=(-7.4,0.,155.3)
+            near_shade([models['Watcher'],{'Umbra':[(neutral,skull[1])]}],.35,36,
+                       ('Umbra','UmbralCloth','Spectacles'))
+        if 'WatcherHead' in selected:
+            near_shade([head],.191,52,('Umbra','WetHair','Spectacles'))
     groups=[
         ('Kite','KiteSlide'),('Rook','RookSlide'),('Dusk','DuskBolt'),('Reed','ReedBolt'),
         ('PistolGlove','PistolThumb','PistolIndex','SupportGlove'),
         ('RifleGlove','RifleThumb','RifleIndex'),('FrontGlove',),
         ('LoadPistol',),('LoadRifle',),('CastGlove',),('ReleaseGlove',),('CharmGlove',),
         ('SleeveL',),('SleeveR',),('KiteMag',),('RookMag',),('DuskMag',),('ReedMag',),('Mist',),('Pulse',),
-        ('Torch',),('MeleeGlove',),('ExamGlove','Pen')]
+        ('Torch',),('MeleeGlove',),('ExamGlove','Pen'),
+        ('CanGlove',),('CupGlove',),('BagGlove',),('ChopstickGlove',),('PinchGlove',)]
+    for name in ('Noodles','Chips','NoodleBite','ChipBite','Coke','CokeZero','Pepsi','PepsiZero'):
+        if name in selected:
+            near_shade([models[name]],.128,28,('SnackLabel','SnackFood','Paper','SilkSteel'))
     for group in groups:
         if any(x in selected for x in group):
             small='Glove' in group[0] or group[0].startswith('Load')

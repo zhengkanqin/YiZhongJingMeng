@@ -42,9 +42,41 @@ ACampusWalker::ACampusWalker()
     Move->bOrientRotationToMovement = false;
     Move->bEnablePhysicsInteraction = false;
 }
+void ACampusWalker::BeginPlay()
+{
+    Super::BeginPlay();
+    OnCharacterMovementUpdated.AddDynamic(this,&ACampusWalker::TrackRacketMove);
+}
+void ACampusWalker::MoveBlockedBy(const FHitResult& Impact)
+{
+    Super::MoveBlockedBy(Impact);
+    // HandleImpact precedes sliding. A diagonal approach can still travel far along the wall.
+    if(bRacketMoving&&Impact.bBlockingHit&&FMath::Abs(Impact.ImpactNormal.Z)<GetCharacterMovement()->GetWalkableFloorZ())
+        bRacketMoving=false;
+}
+void ACampusWalker::TrackRacketMove(float DeltaSeconds,FVector OldLocation,FVector OldVelocity)
+{
+    if(Gear&&Gear->Selected==DreamGear::Racket)
+    {
+        // Use the movement step's elapsed time, including a running jump. Ignore floor jitter.
+        const auto* Move=GetCharacterMovement();
+        const bool Moving=bRacketMoving&&(Move->IsMovingOnGround()||Move->IsFalling())&&
+            FVector::DistSquared2D(GetActorLocation(),OldLocation)>FMath::Square(DeltaSeconds*5.f);
+        Gear->AdvanceRacket(Moving?DeltaSeconds:0.f);
+    }
+    bRacketMoving=false;
+}
+void ACampusWalker::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult)
+{
+    Super::CalcCamera(DeltaTime,OutResult);
+    // Grade only this rendered view. The lens and the map retain their own settings.
+    if(Gear)Gear->ApplyNightSight(OutResult.PostProcessSettings);
+}
 void ACampusWalker::Navigate(float Forward, float Right, float Lift, bool Fast)
 {
     auto* Move = GetCharacterMovement();
+    bRacketMoving=Gear&&Gear->Selected==DreamGear::Racket&&(Forward||Right)&&!Move->IsFlying();
+    if(Gear&&!bRacketMoving&&Gear->RacketProgress()>0)Gear->AdvanceRacket(0);
     const float SpeedScale=Gear&&Gear->Active()?Gear->SpeedFactor():1.f;
     const bool Sprint=Fast&&(!Gear||!Gear->Active()||Gear->CanSprint());
     Move->MaxWalkSpeed = (Sprint ? SprintSpeed : WalkSpeed)*SpeedScale;
@@ -72,7 +104,7 @@ void ACampusWalker::TryCrossWall(const FVector& Direction)
     FHitResult Hit;
     auto* World=GetWorld();
     if(!World->SweepSingleByChannel(Hit,Here,Here+Direction*12.,FQuat::Identity,ECC_Pawn,Torso,Query)
-        ||(Hit.GetActor()&&Hit.GetActor()->IsA<APawn>()))return;
+        ||(Hit.GetActor()&&(Hit.GetActor()->IsA<APawn>()||Hit.GetActor()->ActorHasTag(TEXT("LakeStudy")))))return;
     // Use the plane normal for oblique approaches. At a bevel or initial
     // penetration the contact normal can be vertical or undefined.
     FVector Into=-Hit.ImpactNormal.GetSafeNormal2D();
@@ -135,6 +167,8 @@ void ACampusWalker::TryCrossWall(const FVector& Direction)
 }
 void ACampusWalker::Halt()
 {
+    bRacketMoving=false;
+    if(Gear)Gear->AdvanceRacket(0);
     ConsumeMovementInputVector();
     GetCharacterMovement()->StopMovementImmediately();
     StopJumping();

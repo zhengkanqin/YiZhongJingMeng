@@ -2,6 +2,7 @@
 #include "CampusRooms.h"
 #include "CampusWalker.h"
 #include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
@@ -13,8 +14,10 @@ namespace
 {
     constexpr int Classroom=0,Dorm=1,Public=2,SwitchBody=3,SwitchKey=4;
     constexpr int MapWidth=512,MapHeight=1024;
+    // Clear dimensions between the fixed steel jambs in school_frame().
+    constexpr double SchoolWidth=114.,SchoolHead=231.,HeadGap=.6;
     FVector Across(const FVector& N){return FVector(-N.Y,N.X,0.);}
-    int LeafCount(int Model){return Model==Dorm?1:2;}
+    int LeafCount(int Model){return Model==Public?2:1;}
 }
 
 void UCampusDoors::Clear()
@@ -67,16 +70,20 @@ void UCampusDoors::Initialize(ACampusWalker* Walker,bool bLit)
         for(int Side:{-1,1})
         {
             const FVector Base=R.Local(R.Width*.5*(5.03/4.96),Side*(R.Depth*.5-1.36));
-            // The finished classroom wall includes a tiled dado 7 cm proud
-            // of the structural wall. The tower uses a wider room module.
-            Entrance(Base,N,180.,Tower?248.:228.,ID,Classroom,-Side,(R.Lab?10.6:17.6)*R.Width/9.92);
+            // Hang the doors towards the end walls, except at the chemistry
+            // lab's rear display cabinets. Keep switches on the latch side.
+            const int LatchSide=R.Lab&&Side<0?-1:-Side;
+            const double Head=Tower?SchoolHead*4.1/3.78:SchoolHead;
+            const double Sill=R.Lab?4.1:3.6; // terrazzo and brass inlay above the slab
+            Entrance(Base,N,SchoolWidth,Head-Sill-HeadGap,ID,Classroom,LatchSide,
+                (R.Lab?10.6:17.6)*R.Width/9.92,Sill);
         }
     }
     for(const auto& R:Readings)
     {
         const FVector Center(R.North*100,R.East*100,R.Floor*100);
         const int ID=Circuit(Center,FVector(R.Depth*50,496,0),FMath::RoundToInt((R.Floor-.12)/3.78));
-        Entrance(Center+FVector(136-R.Depth*50,503,0),FVector(0,-1,0),180,228,ID,Classroom,1,10.6);
+        Entrance(Center+FVector(136-R.Depth*50,503,0),FVector(0,-1,0),SchoolWidth,SchoolHead-1.1-HeadGap,ID,Classroom,1,10.6);
     }
     for(double East:{-236.,-278.,-322.})for(double North:{190.4,260.8})
         for(int Level=0;Level<5;++Level)for(int J=0;J<10;++J)for(int S:{-1,1})
@@ -90,7 +97,7 @@ void UCampusDoors::Initialize(ACampusWalker* Walker,bool bLit)
     {
         const FVector Base(18690.,S*542.8,MainFloor*100.+410.*Level);
         const int ID=Circuit(Base+FVector(677,0,0),FVector(674,536,0),Level,398.);
-        Entrance(Base,FVector::ForwardVector,182,226,ID,Classroom,1,11.);
+        Entrance(Base,FVector::ForwardVector,SchoolWidth,227.95-1.1-HeadGap,ID,Classroom,1,11.);
     }
     int Gym=INDEX_NONE,Hall=INDEX_NONE,Auditorium=INDEX_NONE;
     for(const auto& R:Portals)
@@ -142,13 +149,18 @@ int UCampusDoors::Circuit(FVector Floor,FVector Half,int Level,double Height)
 
 FTransform UCampusDoors::Leaf(const FEntry& D,int I,float Phase) const
 {
-    const int Side=I==0?-1:1;
-    const double Angle=FMath::DegreesToRadians(92.*FMath::SmoothStep(0.f,1.f,Phase));
+    const bool Steel=D.Model==Classroom;
+    const int Side=Steel?D.HingeSide:(I==0?-1:1);
+    const double Angle=FMath::DegreesToRadians((Steel?90.:92.)*FMath::SmoothStep(0.f,1.f,Phase));
     const FVector T=Across(D.Normal);
-    const FVector Hinge=D.Base+T*(Side*(D.Size*.5-3.8))+FVector(0,0,1.1);
-    const double Length=(D.Size-7.6)/LeafCount(D.Model)-.58;
     const FVector Axis=D.Normal*FMath::Sin(Angle)-T*(Side*FMath::Cos(Angle));
-    return FTransform(Axis.Rotation(),Hinge,FVector(Length/90.,1.,D.Height/228.));
+    const double Gap=Steel?1.9:3.8;
+    const double Length=Steel?D.Size-Gap-.8:(D.Size-2.*Gap)/LeafCount(D.Model)-.58;
+    FVector Origin=D.Base+T*(Side*(D.Size*.5-Gap))+FVector(0,0,D.Sill);
+    // Pivot on the room-side edge. This clears the rebate without a wide
+    // gap down the closed leaf or a mirrored scale on the opposite hand.
+    if(Steel)Origin+=(D.Normal-Across(Axis)*Side)*2.85;
+    return FTransform(Axis.Rotation(),Origin,FVector(Length/90.,1.,D.Height/228.));
 }
 
 FTransform UCampusDoors::Button(const FEntry& D) const
@@ -157,10 +169,11 @@ FTransform UCampusDoors::Button(const FEntry& D) const
     return FTransform(Q,D.Switch+D.Normal*2.28);
 }
 
-void UCampusDoors::Entrance(FVector Base,FVector Normal,double Span,double Height,int Room,int Model,int Side,double Lining)
+void UCampusDoors::Entrance(FVector Base,FVector Normal,double Span,double Height,int Room,int Model,int Side,double Lining,double Sill)
 {
     FEntry& D=Entries.AddDefaulted_GetRef();
     D.Base=Base;D.Normal=Normal;D.Size=Span;D.Height=Height;D.Circuit=Room;D.Model=Model;
+    D.Sill=Sill;D.HingeSide=-Side;
     D.Start=Groups[Model]->GetInstanceCount();
     for(int I=0;I<LeafCount(Model);++I)Groups[Model]->AddInstance(Leaf(D,I,1));
     const FVector Face=Base+Across(Normal)*(Side*(Span*.5+24.))+FVector(0,0,119.);
@@ -179,9 +192,14 @@ void UCampusDoors::BindLight(UMaterialInstanceDynamic* Material)
 {
     if(Material&&CircuitMap)Material->SetTextureParameterValue(TEXT("RoomCircuits"),CircuitMap);
 }
-bool UCampusDoors::LitAt(FVector P) const
+bool UCampusDoors::LitAt(FVector P,bool* InRoom) const
 {
-    for(const auto& C:Circuits)if(C.Region.IsInsideOrOn(P))return C.bLit;
+    for(const auto& C:Circuits)if(C.Region.IsInsideOrOn(P))
+    {
+        if(InRoom)*InRoom=true;
+        return C.bLit;
+    }
+    if(InRoom)*InRoom=false;
     return bMain;
 }
 
@@ -235,13 +253,25 @@ bool UCampusDoors::Obstructed(const FEntry& D,float Phase) const
 {
     if(!Occupant.IsValid())return false;
     const FVector P=Occupant->GetActorLocation();
-    if(P.Z<D.Base.Z||P.Z>D.Base.Z+D.Height)return false;
+    const auto* Body=Occupant->GetCapsuleComponent();
+    const double Half=Body->GetScaledCapsuleHalfHeight();
+    const double Bottom=D.Base.Z+D.Sill;
+    if(P.Z+Half<Bottom||P.Z-Half>Bottom+D.Height)return false;
     for(int I=0;I<LeafCount(D.Model);++I)
     {
-        const FTransform Pose=Leaf(D,I,Phase);
-        const FVector Hinge=Pose.GetTranslation();
-        const FVector End=Pose.TransformPosition(FVector(90,0,0));
-        if(FMath::PointDistToSegmentSquared(FVector(P.X,P.Y,Hinge.Z),Hinge,End)<FMath::Square(32.))return true;
+        // Match the 90 x 6.5 cm box in CampusBuildCommandlet, including
+        // its two end corners when the player is next to the lock.
+        auto DistanceSquared=[&](float At)
+        {
+            const FTransform Pose=Leaf(D,I,At);
+            const FVector Local=Pose.InverseTransformPositionNoScale(P);
+            const double X=Local.X-FMath::Clamp(Local.X,0.,90.*Pose.GetScale3D().X);
+            const double Y=Local.Y-FMath::Clamp(Local.Y,-3.25,3.25);
+            return X*X+Y*Y;
+        };
+        // A player pressed against the closed door can still push it away.
+        const double Next=DistanceSquared(Phase);
+        if(Next<FMath::Square(Body->GetScaledCapsuleRadius()+.5)&&Next<=DistanceSquared(D.Phase))return true;
     }
     return false;
 }
@@ -279,8 +309,9 @@ FCampusInteraction UCampusDoors::FindUse(ACampusWalker* Walker) const
         for(int J=0;J<LeafCount(D.Model);++J)
         {
             const FTransform Pose=Leaf(D,J,D.Phase);
-            Consider(Pose.TransformPosition(FVector(76.,0,108)),I,false,58.);
-            Consider(Pose.TransformPosition(FVector(45.,0,H)),I,false,55.);
+            const FVector Handle=D.Model==Classroom?FVector(78.,0,102.):FVector(76.,0,108.);
+            Consider(Pose.TransformPosition(Handle),I,false,58.);
+            Consider(Pose.TransformPosition(FVector(45.,0,(H-D.Sill)*228./D.Height)),I,false,55.);
         }
     }
     if(Pick.Kind==FCampusInteraction::Door)
@@ -327,17 +358,22 @@ void UCampusDoors::Update(float Dt)
     {
         auto& D=Entries[Moving[K]];
         const float Goal=D.bOpen?1.f:0.f;
-        const float Target=FMath::FInterpConstantTo(D.Phase,Goal,Dt,2.01f);
+        const float Start=D.Phase;
+        const float Target=FMath::FInterpConstantTo(Start,Goal,Dt,2.01f);
         // Check intermediate positions even on slow frames. Never swing the
         // collision shell through the player or trap them against the jamb.
         while(D.Phase!=Target)
         {
-            const float Next=FMath::Clamp(Target,D.Phase-.046f,D.Phase+.046f);
+            const float Next=FMath::Clamp(Target,D.Phase-.02f,D.Phase+.02f);
             if(Obstructed(D,Next))break;
             D.Phase=Next;
         }
-        for(int J=0;J<LeafCount(D.Model);++J)
-            Groups[D.Model]->UpdateInstanceTransform(D.Start+J,Leaf(D,J,D.Phase),false,true,true);
+        if(D.Phase!=Start)
+        {
+            const int Count=LeafCount(D.Model);
+            for(int J=0;J<Count;++J)
+                Groups[D.Model]->UpdateInstanceTransform(D.Start+J,Leaf(D,J,D.Phase),false,J+1==Count,true);
+        }
         if(D.Phase==Goal)Moving.RemoveAtSwap(K,1,EAllowShrinking::No);
     }
 }

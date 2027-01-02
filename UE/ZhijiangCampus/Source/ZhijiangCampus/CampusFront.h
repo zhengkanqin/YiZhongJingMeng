@@ -5,8 +5,8 @@
 // ACampusGuide::OpenEntry when its game rules and map become available.
 namespace DreamMenu
 {
-    enum class EEntry : uint8 { Tour, Survival, Demolition, Horror, Settings };
-    enum class ERoute : uint8 { Tour, Reserved, Options, Storm };
+    enum class EEntry : uint8 { Tour, Survival, Demolition, Horror, Settings, Demo };
+    enum class ERoute : uint8 { Tour, Reserved, Options, Storm, Demo };
     struct FEntry { EEntry Id; const TCHAR* Label; ERoute Route; };
     inline constexpr FEntry Entries[] = {
         {EEntry::Tour,       TEXT("游览模式"), ERoute::Tour},
@@ -14,9 +14,10 @@ namespace DreamMenu
         {EEntry::Demolition, TEXT("爆破模式"), ERoute::Reserved},
         {EEntry::Horror,     TEXT("恐怖模式"), ERoute::Storm},
         {EEntry::Settings,   TEXT("设置"),     ERoute::Options},
+        {EEntry::Demo,       TEXT("测试 DEMO"), ERoute::Demo},
     };
     inline constexpr int Count=UE_ARRAY_COUNT(Entries);
-    static_assert(Count==5);
+    static_assert(Count==6);
     enum class EDialog : uint8 { None, ComingSoon, Quit };
     // 20..55 are album pages in the original UI.
     inline constexpr int Home=100, Cancel=110, Confirm=111, AdjustLeft=120, AdjustRight=140;

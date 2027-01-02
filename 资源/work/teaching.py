@@ -111,7 +111,7 @@ def gallery(e,mid,z,length):
     box('steel',e,mid,z+.926,.046,.04,.204)
 
 
-def classroom_bay(x,y,d,z,i,f,walk):
+def classroom_bay(x,y,d,z,i,f,walk,door_width=None):
     """Outward six-light window and inward door, fanlight and slider."""
     back=x-6.615
     front=x+3.48
@@ -126,7 +126,7 @@ def classroom_bay(x,y,d,z,i,f,walk):
     if i%2 and f>0:
         aircon(x-6.79,y+.63,z+.465)
     side=1 if i%2==0 else -1
-    cw=1.8 if walk else 1.31
+    cw=door_width if door_width is not None else (1.8 if walk else 1.31)
     p=mid+side*(1.36-d*.5)
     # run the facade wall between its openings
     box('t_wall',front,mid,z+3.164,.202,d,.88)
@@ -136,6 +136,8 @@ def classroom_bay(x,y,d,z,i,f,walk):
             block(front,.5*(u+v),.22,v-u)
         if v-u<1.6:
             box('t_wall',front,.5*(u+v),z+1.365,.21,v-u,2.73)
+            if door_width is not None:
+                box('t_plinth',front,.5*(u+v),z+.092,.26,v-u,.183)
         else:
             midwin=.5*(u+v)
             box('t_wall',front,midwin,z+.655,.21,v-u,1.31)
@@ -149,30 +151,35 @@ def classroom_bay(x,y,d,z,i,f,walk):
         sign('t_ivory','一〇一',front+.219,p,z+2.977,.808,.213,pi*.5)
 
 
-def stairs(x,y,d,z,f):
+def stairs(x,y,d,z,f,aisle=0.):
     # Split flights with a daylight landing beneath the stairwell windows.
     a=x+2.0
     b=x-3.23
     h=FLOOR*.5
-    box('white',x-4.91,y+.5*d,z+h-.099,3.37,d-.18,.2)
+    # Align both flights with the landing, even in the short entrance block.
+    # The east tower reserves a narrow, level route beside the flights.
+    box('white',x-4.91,y+.5*(d+aisle),z+h-.099,3.37,d-aisle-.12,.2)
     for t in (0,1):
-        v=y+1.58+t*(d-3.16)
+        lo,hi=(aisle+.06,d*.5-.077) if t==0 else (d*.5+.077,d-.06)
+        v=y+.5*(lo+hi)
         start=a if t==0 else b
         end=b if t==0 else a
         base=z+h*t
         for j in range(12):
             u=start+(end-start)*(j+.5)/12
-            box('t_sill',u,v,base+h*(j+1)/12-.114,abs(a-b)/12+.003,2.24,.227)
-        q=v+(1-2*t)*1.05
+            box('t_sill',u,v,base+h*(j+1)/12-.114,abs(a-b)/12,hi-lo,.227)
+        q=y+(hi-.047 if t==0 else lo+.047)
         beam('steel',(start,q,base+.987),(end,q,base+h+.987),.036,6)
-        for j in (0,.5,1):
-            cyl('t_rails',start+(end-start)*j,q,base+h*j+.493,.036,.98,6)
+        for i in range(13):
+            j=i/12
+            cyl('t_rails',start+(end-start)*j,q,base+h*j+.493,.026,1.018,8)
+        beam('steel',(start,q,base+.57),(end,q,base+h+.57),.02,6)
     # Structural slab over the entry in the top storey is left to the roof.
     if f==0:
         block(x-2.31,y+.5*d,8.79,d)
 
 
-def edition(x,y,d,total,high,name,inner,idx,second):
+def edition(x,y,d,total,high,name,inner,idx,second,connected=False):
     """Long building, stair tower, continuous covered gallery and roof."""
     label=name+(' · 东翼' if second else ' · 西翼')
     group(label)
@@ -181,6 +188,8 @@ def edition(x,y,d,total,high,name,inner,idx,second):
     def count(i):
         return high if i<highbay else 3
     breaks=(0,8 if long else 9)
+    aisle=1.16 if connected and second else 0.
+    half=HALF if connected else 6.79
     # Primary structural frame and roofs. A shared edge joins the two heights.
     for l,r,n in ([(0,highbay,high)] if long else [(0,highbay,high),(highbay,total,3)]):
         L=d*(r-l)
@@ -188,10 +197,12 @@ def edition(x,y,d,total,high,name,inner,idx,second):
         for j in range(n+1):
             z=BASE+j*FLOOR
             if j in (0,n) or l!=0:
-                box('t_rim',x,m,z-.113,13.58,L,.227)
+                box('t_rim',x,m,z-.113,2*half,L,.227)
             else:
-                box('t_rim',x,m+.5*d,z-.113,13.58,L-d,.227)
-                box('t_rim',x+4.38,y+.5*d,z-.113,4.82,d,.227)
+                box('t_rim',x,m+.5*d,z-.113,2*half,L-d,.227)
+                box('t_rim',x+(1.97+half)/2,y+.5*d,z-.113,half-1.97,d,.227)
+                if aisle:
+                    box('t_rim',x+(1.97-half)/2,y+.5*aisle,z-.113,half+1.97,aisle,.227)
             if j>0:
                 for a in (-6.64,6.64):
                     box('white',x+a,m,z-.164,.45,L,.52)
@@ -223,7 +234,7 @@ def edition(x,y,d,total,high,name,inner,idx,second):
             box('tile',x-1.52,v,z+1.78,10.08,.236,3.56)
             box('white',x-1.52,v,z+FLOOR-.12,10.137,.328,.359)
             box('white',x+5.08,v,z+FLOOR-.199,3.17,.335,.464)
-            if j>0:
+            if j>0 and not (connected and k==0 and not long and j==1):
                 box('band',x+5.08,v,z+.404,3.15,.222,.808)
                 box('white',x+5.08,v,z+.809,3.202,.274,.113)
                 box('steel',x+5.08,v,z+1.032,3.214,.059,.058)
@@ -242,12 +253,40 @@ def edition(x,y,d,total,high,name,inner,idx,second):
                 box('white',x-1.55,v,z+FLOOR-.275,10.08,.3,.541)
             if i==0:
                 if f<n-1:
-                    stairs(x,v,d,z,f)
-                box('tile',x+6.593,mid,z+1.78,.226,d,.19+3.4)
+                    stairs(x,v,d,z,f,aisle)
+                if connected and f==n-1:
+                    # Return flight ends at the top level. Close the unused
+                    # edge of the stair opening beside it.
+                    span=d/2-aisle
+                    gallery(x+2.018,v+aisle+.5*span,z,span)
+                if connected and link and f and not second:
+                    # The bridge meets the west gallery at finished floor level.
+                    for s in (-1,1):
+                        span=d/2-1.68
+                        box('tile',x+6.593,mid+s*(d-span)/2,z+1.78,.226,span,3.59)
+                    box('tile',x+6.593,mid,z+3.225,.226,3.36,.73)
+                else:
+                    box('tile',x+6.593,mid,z+1.78,.226,d,.19+3.4)
                 box('white',x+6.695,mid,z+FLOOR-.171,.226,d,.496)
                 if f==0:
                     block(x+6.593,mid,.242,d)
-                if inner and idx==1 and f==n-1:
+                if aisle:
+                    # The stair landing is half a floor away from either
+                    # bridge. A side passage keeps both bridges level.
+                    box('white',x-2.283,v+aisle,z+1.791,8.646,.154,3.592)
+                    pier=x-6.591
+                    width=d-aisle
+                    centre=mid+aisle/2
+                    box('tile',pier,centre,z+.531,.239,width,1.062)
+                    box('tile',pier,centre,z+3.19,.239,width,.876)
+                    for s in (-1,1):
+                        box('tile',pier,centre+s*(width/2-.26),z+1.903,.239,.52,1.724)
+                    window(pier,centre,z+1.055,width-1.04,1.701,cols=4)
+                    if link and f:
+                        box('tile',pier,v+aisle/2,z+3.211,.239,aisle,.833)
+                    else:
+                        box('tile',pier,v+aisle/2,z+1.793,.239,aisle,3.586)
+                elif inner and idx==1 and f==n-1:
                     box('tile',x-6.63,mid,z+1.78,.236,d,3.59)
                 elif (link and second and f>0):
                     box('tile',x-6.59,mid,z+3.203,.228,d,.804)
@@ -260,7 +299,12 @@ def edition(x,y,d,total,high,name,inner,idx,second):
             elif crossing:
                 for s in (-1,1):
                     # End wall of an adjacent room, visible from the passage.
-                    if not (inner and i==1 and s==1):
+                    if connected:
+                        # The room supplies its own half of the partition.
+                        edge=mid+s*(d/2-.056)
+                        box('t_wall',x-1.55,edge,z+1.79,10.043,.112,3.58)
+                        box('t_plinth',x-1.55,edge-s*.058,z+.18,10.043,.022,.361)
+                    elif not (inner and i==1 and s==1):
                         box('t_wall',x-1.55,mid+s*d*.5,z+1.78,10.043,.24,3.56)
                         box('t_plinth',x-1.55,mid+s*d*.5,z+.18,10.043,.264,.361)
                     u=x+s*2.36
@@ -272,6 +316,12 @@ def edition(x,y,d,total,high,name,inner,idx,second):
                     block(x-1.55,mid,10.271,d)
             if i!=0 and f>0 and not (link and not second):
                 gallery(x+6.62,mid,z,d)
+            elif connected and i and f and link and not second:
+                # The 4.103 m bridge is narrower than the 6.08/6.10 m bay.
+                # Return the parapet up to both posts, leaving the route clear.
+                span=d/2-1.83
+                for s in (-1,1):
+                    gallery(x+6.62,mid+s*(d-span)/2,z,span)
             if i>0:
                 box('t_rim',x+5.136,v,z+FLOOR-.305,3.03,.32,.482)
                 if f==0:
@@ -337,34 +387,53 @@ def low_wing(x,a,b,name,side,recess=False):
         roof('roof',x,mid,top+.26,width+.73,length+.432,1.563)
 
 
-def crosswalk(left,right,y,d,stories,name,idx,rear):
+def crosswalk(left,right,y,d,stories,name,idx,rear,front_edge=None):
     group(name+(' · 后连廊' if rear else ' · 前连廊'))
     xc=(left+right)*.5
     L=right-left
     w=L/6
     pier_bays=(0,1,2.35,3.65,5,6)
+    # At the east tower the front gallery doglegs into a passage on the
+    # south side of the stair. Move its last pier and rail to the return.
+    turn=2.54 if front_edge is not None else 0.
+    if turn:
+        south=front_edge
+        inside=y-d*.5+.2
+        box('white',right-turn,south,BASE+.5*stories*FLOOR,.443,.453,stories*FLOOR)
     for k in pier_bays:
         u=left+w*k
         for s in (-1,1):
             v=y+s*(d*.5-.241)
+            if turn and k==6 and s<0:v=south
             box('white',u,v,BASE+.5*stories*FLOOR,.441,.466,stories*FLOOR)
             block(u,v,.444,.469)
-        box('white',u,y,BASE+FLOOR-.445,.435,d,.42)
+        box('white',u,y,BASE+FLOOR-.397,.435,d,.49)
     for j in range(1,stories+1):
         z=BASE+j*FLOOR
         box('t_sill' if j==stories else 't_rim',xc,y,z-.084,L,d,.193)
+        if turn:
+            span=y-d*.5-front_edge
+            box('t_sill' if j==stories else 't_rim',right-turn/2,front_edge+span/2,z-.084,turn,span,.193)
+            box('white',right-turn/2,south,z-.215,turn+.441,.478,.492)
+            box('white',right-turn,(south+inside)/2,z-.215,.465,inside-south,.492)
+            for m,h,t,depth in ([('band',.393,.786,.239),('white',.826,.139,.259),('steel',1.039,.061,.063)]
+                                if j<stories else [('white',.16,.31,.458),('steel',.602,.051,.068)]):
+                box(m,right-turn/2,south,z+h,turn,depth,t)
+                box(m,right-turn,(south+inside)/2,z+h,depth,inside-south,t)
         for s in (-1,1):
             v=y+s*(d*.5-.2)
-            box('white',xc,v,z-.215,L+.465,.478,.492)
+            cut=turn if s<0 else 0.
+            u=xc-cut/2
+            box('white',u,v,z-.215,L-cut+.465,.478,.492)
             if j<stories:
-                box('band',xc,v,z+.393,L,.239,.786)
-                box('white',xc,v,z+.826,L,.259,.139)
-                box('steel',xc,v,z+1.039,L,.063,.061)
+                box('band',u,v,z+.393,L-cut,.239,.786)
+                box('white',u,v,z+.826,L-cut,.259,.139)
+                box('steel',u,v,z+1.039,L-cut,.063,.061)
             else:
-                box('white',xc,v,z+.16,L+.477,.458,.31)
-                box('steel',xc,v,z+.602,L+.417,.068,.051)
+                box('white',u,v,z+.16,L-cut+.477,.458,.31)
+                box('steel',u,v,z+.602,L-cut+.417,.068,.051)
             for k in pier_bays:
-                box('steel',left+w*k,v,z+(.521 if j==stories else .937),
+                box('steel',left+w*k,south if cut and k==6 else v,z+(.521 if j==stories else .937),
                     .047,.049,.44 if j==stories else .204)
     v=y-d*.5-.059
     box('t_jamb',xc,v,BASE+FLOOR-.526,2.378,.078,.576)

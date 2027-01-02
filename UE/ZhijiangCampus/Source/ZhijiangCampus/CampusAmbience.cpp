@@ -1,5 +1,6 @@
 #include "CampusGuide.h"
 #include "DreamGear.h"
+#include "DreamBook.h"
 #include "DreamStorm.h"
 #include "CampusWalker.h"
 #include "CampusPlaces.h"
@@ -70,13 +71,13 @@ void ACampusGuide::RenderPcm(float Dt,int16* Pcm,int Need)
     }
     const bool InMenu=Page!=ECampusPage::Walk&&Page!=ECampusPage::Film;
     const FString Region=InMenu?FString():CampusPlaces::Label(P);
-    const bool InHall=Region==TEXT("综合楼门厅") || Region==TEXT("报告厅") || Region==TEXT("室内综合馆");
+    const bool InHall=Books||Region==TEXT("综合楼门厅") || Region==TEXT("报告厅") || Region==TEXT("室内综合馆");
     const bool Tower=FMath::Abs(P.Y)<1998. && P.X>17850. && P.X<20350. && P.Z>144.;
-    const bool Inside=InMenu || Tower || CampusRooms::Find(P)!=INDEX_NONE || Region.Contains(TEXT("阅览")) || InHall ||
+    const bool Inside=InMenu || bInLakeStudy || Tower || CampusRooms::Find(P)!=INDEX_NONE || Region.Contains(TEXT("阅览")) || InHall ||
         Region.Contains(TEXT("寝室")) || Region==TEXT("公寓走廊") || Region==TEXT("公寓楼梯") ||
         Region==TEXT("食堂") || Region==TEXT("二楼餐厅");
     const float Interior=Inside?.34f:1.f;
-    const float Water=Region==TEXT("湖畔")?FMath::Clamp(float(1.-FMath::Abs(FVector::Dist2D(P,FVector(24870,8140,0))-3700.)/2120.),0.f,1.f):0.f;
+    const float Water=bInLakeStudy?.78f:Region==TEXT("湖畔")?FMath::Clamp(float(1.-FMath::Abs(FVector::Dist2D(P,FVector(24870,8140,0))-3700.)/2120.),0.f,1.f):0.f;
     const float WindAmount=Interior*(.84f+.24f*FMath::Sin(GetWorld()->GetTimeSeconds()*.47f));
     for(int I=0;I<Need;I++)
     {
@@ -110,7 +111,7 @@ void ACampusGuide::RenderPcm(float Dt,int16* Pcm,int Need)
             BirdAge=0; BirdPitch=AudioRandom.FRandRange(2240.f,3380.f);
             BirdPhase=0;
         }
-        if(!InMenu&&BirdAge<.49f)
+        if(!InMenu&&!Books&&BirdAge<.49f)
         {
             const float A=BirdAge<.21f?BirdAge:BirdAge-.27f;
             if(A>0 && A<.163f)
@@ -125,7 +126,25 @@ void ACampusGuide::RenderPcm(float Dt,int16* Pcm,int Need)
         if(TickAge<.59f&&TickKind>=5)
         {
             const float T=TickAge;
-            if(TickKind==5)
+            if(TickKind>=8&&TickKind<=11)
+            {
+                // Fluttering leaves, a short rush of air and a damp low thud.
+                const float Grain=WaterLow-WindSlow;
+                if(TickKind==8||TickKind==11)
+                {
+                    const float Pulse=FMath::Sin(T*(TickKind==8?43.f:82.f)+T*T*65);
+                    const float Envelope=FMath::Exp(-T*6.f)*(1-FMath::Exp(-T*120.f));
+                    Sample+=(Grain*.24f+Noise*.069f)*Envelope*Pulse*Pulse;
+                }
+                if(TickKind==9)
+                {
+                    const float Gust=FMath::Exp(-FMath::Square((T-.068f)*18));
+                    Sample+=Gust*(.32f*WindSlow+.12f*Grain+.039f*FMath::Sin(T*(2600-1943*T)));
+                }
+                if(TickKind>=10)
+                    Sample+=(WindSlow*.33f+Grain*.13f+.085f*FMath::Sin(T*(511-418*T)))*FMath::Exp(-T*12.f);
+            }
+            else if(TickKind==5)
                 Sample+=(Noise*.12f+FMath::Sin(T*8036)*.126f)*FMath::Exp(-133.f*T)
                     +WindSlow*.25f*FMath::Exp(-FMath::Abs(T-.038f)*103.f);
             else if(TickKind==6)

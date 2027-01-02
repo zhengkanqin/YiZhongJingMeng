@@ -11,7 +11,7 @@ class UTexture2D;
 // The input handler and HUD use the same ordered, read-only selection.
 struct FCampusInteraction
 {
-    enum EKind : uint8 { None, Door, Light, Desk, Fan, Board };
+    enum EKind : uint8 { None, Door, Light, Desk, Fan, Board, PaperBoat, Letter, Shore, Pickup };
     EKind Kind=None;
     FVector Anchor=FVector::ZeroVector;
     int Index=INDEX_NONE;
@@ -31,7 +31,7 @@ public:
     void Use(const FCampusInteraction& Target);
     void SetLights(bool bOn);
     void BindLight(UMaterialInstanceDynamic* Material);
-    bool LitAt(FVector P) const;
+    bool LitAt(FVector P,bool* InRoom=nullptr) const;
     bool IsOpen(int Index) const {return Entries.IsValidIndex(Index)&&Entries[Index].bOpen;}
     FVector Threshold(int Index) const {return Entries[Index].Base;}
     FVector LightSwitch(int Index) const {return Entries[Index].Switch;}
@@ -42,8 +42,8 @@ private:
     struct FEntry
     {
         FVector Base,Normal,Switch;
-        double Size=0.,Height=0.;
-        int Circuit=-1,Model=0,Start=-1,Button=-1;
+        double Size=0.,Height=0.,Sill=1.1;
+        int Circuit=-1,Model=0,Start=-1,Button=-1,HingeSide=-1;
         float Phase=1.f;
         bool bOpen=true;
     };
@@ -63,7 +63,7 @@ private:
     TArray<FColor> Pixels;
     bool bMain=true,bLastLight=false;
     int Circuit(FVector Floor,FVector Half,int Level,double Height=365.);
-    void Entrance(FVector Base,FVector Inward,double Span,double Height,int Room,int Model,int Side,double Lining);
+    void Entrance(FVector Base,FVector Inward,double Span,double Height,int Room,int Model,int Side,double Lining,double Sill=1.1);
     FTransform Leaf(const FEntry& D,int I,float Phase) const;
     FTransform Button(const FEntry& D) const;
     void ApplyLight(int Room);

@@ -1,4 +1,5 @@
 #include "DreamGear.h"
+#include "DreamBook.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -73,7 +74,7 @@ void UDreamGear::PoseMelee(FVector& Home,FRotator& Orient) const
     const bool Blade=Selected==Sword,Net=Selected==Racket;
     const FGripPose Rest=Blade?FGripPose{{43.8,13.3,-8.6},{-64.,-13.,11.}}:
         Net?FGripPose{{40.5,14.1,-11.3},{-56.,-16.,16.}}:
-            FGripPose{{41.7,16.1,-11.8},{-62.,-19.,13.}};
+            FGripPose{{41.7,16.1,-11.8},{-55.5,-9.4,14.}};
     Home=Rest.Position;Orient=Rest.Rotation;
     if(MeleeSwing<=0||SwingLength<=0)return;
     FGripPose Load,StrikePose,Finish;
@@ -143,6 +144,7 @@ void UDreamGear::MeleeHit()
     const FQuat AimAxis=OpticalAxis();
     const FCollisionQueryParams Query(SCENE_QUERY_STAT(DreamMelee),false,Carrier);
     FHitResult WorldHit;
+    ADreamBook* Book=nullptr;
     const int Steps=FMath::Clamp(FMath::CeilToInt(Profile.Reach*FMath::DegreesToRadians(
         FMath::Sqrt(Profile.Side*Profile.Side+Profile.Vertical*Profile.Vertical))/(1.8*Profile.Radius)),4,13);
     double Best=DBL_MAX;
@@ -157,7 +159,13 @@ void UDreamGear::MeleeHit()
         FHitResult Hit;
         const bool Blocked=GetWorld()->SweepSingleByChannel(Hit,At,At+D*Profile.Reach,FQuat::Identity,
             ECC_Visibility,FCollisionShape::MakeSphere(float(Profile.Radius)),Query);
-        if(Blocked&&!WorldHit.bBlockingHit)WorldHit=Hit;
+        // A desk touched by a different part of the arc does not cancel a
+        // clear hit on the book. Each sweep still stops at its own first wall.
+        if(Blocked&&!Book)
+        {
+            Book=Cast<ADreamBook>(Hit.GetActor());
+            if(Book||!WorldHit.bBlockingHit)WorldHit=Hit;
+        }
         if(!Target)continue;
         const FTransform& Plate=Target->GetComponentTransform();
         const FVector Local=Plate.InverseTransformPosition(At),Ray=Plate.InverseTransformVectorNoScale(D);
@@ -171,6 +179,8 @@ void UDreamGear::MeleeHit()
         if(GetWorld()->LineTraceTestByChannel(At,Spot,ECC_Visibility,Query))continue;
         TargetPoint=Spot;TargetNormal=-Plate.GetUnitAxis(EAxis::X);Best=Error;
     }
+    const bool SweptFloor=Selected==Broom&&Best==DBL_MAX&&!Book&&
+        SweepFloor(WorldHit,At,AimAxis,Profile.Reach,float(Profile.Radius));
     if(Best==DBL_MAX&&!WorldHit.bBlockingHit)return;
     FVector Point=WorldHit.ImpactPoint,Normal=WorldHit.ImpactNormal;
     if(Best!=DBL_MAX)
@@ -178,6 +188,11 @@ void UDreamGear::MeleeHit()
         Point=TargetPoint;Normal=TargetNormal;
         LastPoints=FMath::Clamp(10-FMath::FloorToInt(Best/1.84),1,10);
         Score+=LastPoints;++Hits;HitFlash=.39f;
+    }
+    else if(Book)
+    {
+        const auto& Weapon=Item(Selected);
+        if(!Book->Strike(bHeavy?Weapon.HeavyDamage:Weapon.Damage))return;
     }
     else
     {
@@ -198,17 +213,18 @@ void UDreamGear::MeleeHit()
         if(Best!=DBL_MAX)
             Pop(FDreamDebris::TargetHole,Point,Target->GetComponentTransform().InverseTransformPosition(Point),
                 15.f,Selected,FMath::Clamp(float((18.4-Best)/15.),.14f,bHeavy?1.f:.68f));
-        else
+        else if(!Book&&!SweptFloor)
             Pop(FDreamDebris::Slash,Point+Normal*.13f,Normal,15.f,Selected,
                 (Selected==Sword?1.08f:.76f)*(bHeavy?1.35f:.87f),&WorldHit);
     }
-    Pop(FDreamDebris::Vapour,Point+Normal*2.,Normal*16.+FVector(0,0,17),.29f,Empty,
-        (Selected==Broom?10.4f:5.2f)*PunchScale);
+    if(!SweptFloor)
+        Pop(FDreamDebris::Vapour,Point+Normal*2.,Normal*16.+FVector(0,0,17),.29f,Empty,
+            (Selected==Broom?10.4f:5.2f)*PunchScale);
     if(Selected==Sword)
         for(int I=0;I<(bHeavy?10:4);++I)
             Pop(FDreamDebris::Shard,Point+Normal,(Normal+FxStream.VRand())*FxStream.FRandRange(70,153)*PunchScale,
                 .186f,Reed,.54f*PunchScale);
-    else if(bHeavy)
+    else if(bHeavy&&!SweptFloor)
         for(int I=0;I<5;I++)
             Pop(FDreamDebris::Shard,Point+Normal,(Normal+FxStream.VRand()*.82f)*FxStream.FRandRange(54,126),
                 .16f,Reed,.42f*PunchScale);

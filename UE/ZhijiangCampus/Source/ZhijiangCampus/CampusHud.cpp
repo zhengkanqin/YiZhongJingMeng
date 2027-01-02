@@ -1,6 +1,9 @@
 #include "CampusHud.h"
+#include "CampusBag.h"
+#include "DreamBook.h"
 #include "CampusGuide.h"
 #include "CampusDoors.h"
+#include "DreamPickup.h"
 #include "DreamGear.h"
 #include "DreamExam.h"
 #include "ExamDesk.h"
@@ -14,6 +17,7 @@
 #include "CanvasItem.h"
 #include "GlobalRenderResources.h"
 #include "Engine/Canvas.h"
+#include "SceneView.h"
 #include "Engine/Font.h"
 #include "Engine/Texture2D.h"
 #include "Fonts/CompositeFont.h"
@@ -37,6 +41,13 @@ namespace CampusInk
     const auto China=Tone(0x121312),Ash=Tone(0x1B1B1A);
     using enum EInkFont;
     float Ease(float T){return FMath::SmoothStep(0.f,1.f,T);}
+    float LensFocus(const UCanvas* Canvas,float HalfWidth,float Fov)
+    {
+        // Use the actual projection, including UE's vertical FOV constraint
+        // on screens wider or narrower than the camera's authored aspect.
+        return Canvas->SceneView?HalfWidth*float(Canvas->SceneView->ViewMatrices.GetViewToClip().M[0][0]):
+            HalfWidth/FMath::Tan(FMath::DegreesToRadians(Fov*.5f));
+    }
     UTexture2D* Art(const TCHAR* Id)
     {
         const FSoftObjectPath Path(FString::Printf(TEXT("/Game/Campus/UI/%s.%s"),Id,Id));
@@ -208,6 +219,8 @@ void ACampusHud::Backdrop(bool Dim)
 }
 bool ACampusHud::Active(int Id,float X,float Y,float Width,float Height,int Select)
 {
+    if(!bBlocked&&Id>=CampusBag::Cell&&Panel->Page==ECampusPage::Walk&&Panel->Walker->Gear->bWheel)
+        BagActions.Add({Id,FBox2D(FVector2D(X,Y),FVector2D(X+Width,Y+Height))});
     if(!bBlocked&&Mx>=X&&Mx<X+Width&&My>=Y&&My<Y+Height)
     {
         Hovered=Id;
@@ -239,7 +252,7 @@ void ACampusHud::Cover()
     Mark(Start-20,Base+99+(1-Intro)*9,421);
     Seal(Start+412,Base+177,TEXT("枝江"),30);
     const float A=Base+362;
-    auto ItemY=[A](int I){return A+I*70.f+(I==Count-1?31.f:0.f);};
+    auto ItemY=[A](int I){return A+I*70.f+(I>=int(EEntry::Settings)?31.f:0.f);};
     for(int I=0;I<Count;I++)Active(Home+I,X-163,ItemY(I)-32,326,64,I);
     const float Pulse=.5f+.5f*FMath::Sin(2.3f*Time);
     for(int I=0;I<Count;I++)
@@ -249,7 +262,7 @@ void ACampusHud::Cover()
         const bool Closed=Entry.Route==ERoute::Reserved;
         float Y=ItemY(I);
         const FString Label(Entry.Label);
-        if(I==Count-1)
+        if(Entry.Id==EEntry::Settings)
         {
             Rule(X-127,Y-51,112,.69f);Rule(X+15,Y-51,112,.69f);
             Diamond(X,Y-51,4,Alpha(Gold,.72f));Diamond(X,Y-51,1.25f,Gold);
@@ -270,7 +283,9 @@ void ACampusHud::Cover()
         }
         const float Span=Label.Len()==2?63.f:41.f;
         auto Color=Focus?Tone(0x161710):Closed?Tone(0xCACBC4):Silk;
-        for(int J=0;J<Label.Len();J++)
+        if(Entry.Id==EEntry::Demo)
+            Glyph(Label,X,Y-1,Focus?36:33,Color,true,Kai,!Focus);
+        else for(int J=0;J<Label.Len();J++)
         {
             const float U=X+(J-(Label.Len()-1)*.5f)*Span;
             Glyph(Label.Mid(J,1),U,Y-1,Focus?36:33,Color,true,Kai,!Focus);
@@ -512,30 +527,154 @@ void ACampusHud::InteractKey(float X,float Y)
     Glyph(Key,X,Y-.5f,Wide?17:22,Snow,true,Body,true);
 }
 
+void ACampusHud::BookOverlay()
+{
+    auto* Spirit=Panel->Books.Get();
+    const auto& Info=Spirit->Leaf();
+    const float X=W*.5f,Y=H*.5f,T=Spirit->Age;
+    const float Left=Spirit->Status;
+    const auto Accent=Tone(Info.Color),Light=FMath::Lerp(Accent,Pale,.38f);
+    const bool Trial=Spirit->bTrial;
+    if(Spirit->Impact>0)Box(0,0,W,H,Alpha(Accent,.28f*Spirit->Impact));
+    if(Spirit->Cursed(0))
+    {
+        const float A=Ease(Left/Info.Duration*1.4f);
+        for(int I=0;I<7;I++)
+            Sweep(X-510+170*FMath::Cos(I*3.2f),Y-193+83*FMath::Sin(I*5.3f),912,384,
+                Tone(0x120D11,A*.48f),0,31*I);
+    }
+    const bool Casting=T>=ADreamBook::Wind&&T<ADreamBook::Release;
+    const TCHAR* ActionName=Spirit->Down>0?TEXT("散页重聚"):Spirit->bEvaded?TEXT("未命中"):
+        Spirit->bStruck?TEXT("命中"):Casting?TEXT("蓄势"):T>=ADreamBook::Release?TEXT("出招"):TEXT("巡游");
+    const float Fill=Casting?(T-ADreamBook::Wind)/(ADreamBook::Release-ADreamBook::Wind):Spirit->HP*.01f;
+    Sweep(-116,5,615,Trial?171:281,Tone(0x080B12,.81f),0);
+    if(Trial)
+    {
+        const bool Range=Spirit->Test==ADreamBook::ETest::Range;
+        const bool Dummy=Spirit->Test==ADreamBook::ETest::Dummy;
+        Glyph(TEXT("Enter   回到演示       Esc   返回校园"),W-229,49,18,Silk,true,Body,true);
+        Glyph(Range?TEXT("F1   切换到试战"):Dummy?TEXT("F1   切换到空场"):TEXT("F1   切换到固定靶"),W-223,85,18,Pale,true,Body,true);
+        if(Range)
+        {
+            Glyph(TEXT("测试 DEMO    /    空场"),46,49,25,Silk,false,Kai,true);
+            Glyph(Panel->KeyLegend(EKeys::N)+TEXT("   放置或收回练习靶"),46,86,19,Pale,false,Body,true);
+            return;
+        }
+        Glyph(FString::Printf(TEXT("%s  ·  %s"),Info.Name,Info.Spell),46,49,28,Silk,false,Kai,true);
+        Glyph(Dummy?TEXT("固定靶  ·  击倒后自动重生"):Info.Counter,46,86,19,Pale,false,Body,true);
+    }
+    else
+    {
+        for(int I=0;I<25;I++)
+        {
+            Box(0,H-(I+1)*9,W,9.1f,Tone(0x060911,.94f*Ease(1-I*.04f)));
+            Box(0,I*6,W,6.1f,Tone(0x060911,.61f*Ease(1-I*.04f)));
+            Box(I*17,0,17.1f,H,Tone(0x060911,.88f*Ease(1-I*.037f)));
+        }
+        Sweep(-69,126,504,341,Tone(0x060911,.73f),0);
+        Glyph(TEXT("测试 DEMO     /     书灵图鉴"),63,58,20,Pale,false,Body,true);
+        Script(Info.Name,59,131,78,Silk);
+        Seal(229,99,TEXT("书灵"),32);
+        Rule(63,191,296,.65f);
+        Glyph(Info.Spell,63,236,35,Light,false,Kai,true);
+        Glyph(Info.Counter,63,280,22,Silk,false,Body,true);
+        Glyph(FString::Printf(TEXT("%s   ·   %.1f 秒"),Info.Affliction,Info.Duration),63,337,26,Light,false,Kai,true);
+        Glyph(Info.Effect,63,377,21,Silk,false,Body,true);
+        Glyph(TEXT("Esc   返回校园"),W-128,57,20,Silk,true,Body,true);
+        Glyph(FString::Printf(TEXT("0%d    /    09"),Spirit->Subject+1),W-126,116,26,Light,true,Numeral,true);
+        for(int I=0;I<ADreamBook::Count;I++)
+        {
+            const bool Pick=Spirit->Subject==I;
+            Diamond(X+(I-4)*29,H-107,Pick?6:3.7,Pick?Light:Alpha(Silk,.6f),Pick?3:1);
+        }
+        Glyph(FString::Printf(TEXT("←  →   切换学科         左键拖动   旋转         空格   %s         R   重播         Enter   进入试战"),Spirit->bFrozen?TEXT("继续"):TEXT("暂停")),X,H-51,21,Silk,true,Body,true);
+    }
+    const float Row=Trial?56.f:H-178;
+    Sweep(X-207,Row-26,414,75,Tone(0x080A13,.76f),1);
+    const FString State=Trial?FString::Printf(TEXT("%s    ·    %.0f / 100"),Spirit->Test==ADreamBook::ETest::Dummy?TEXT("固定靶"):ActionName,Spirit->HP):
+        FString::Printf(TEXT("%s    ·    %s"),ActionName,Info.Spell);
+    Glyph(State,X,Row,22,Silk,true,Kai,true);
+    Box(X-128,Row+22,256,3,Tone(0x08090D,.74f));
+    if(Fill>.001f)Box(X-128,Row+22,256*Fill,3,Casting?Pale:Accent);
+    if(Left>0)
+    {
+        const float At=Trial?123.f:H-214;
+        Sweep(X-260,At-32,520,73,Tone(0x080A12,.96f),1);
+        Glyph(FString::Printf(TEXT("%s    %.1f s    %s"),Info.Affliction,Left,Info.Effect),X,At,21,Light,true,Body,true);
+    }
+}
+
 void ACampusHud::Walk()
 {
-    MiniMap();
+    if(!Panel->bInLakeStudy)MiniMap();
     const auto Target=Panel->FindInteraction();
     FVector2D Screen;
-    if(Target.Kind!=FCampusInteraction::None&&Panel->ProjectWorldLocationToScreen(Target.Anchor,Screen,true))
+    const auto* Gear=Panel->Walker->Gear.Get();
+    const bool MarkItems=Gear->Aim<.35f&&Gear->SmokeBlind<.35f;
+    const bool Pickup=Target.Kind==FCampusInteraction::Pickup;
+    if(!Pickup&&MarkItems)
+    {
+        const auto Hint=Panel->FindPickup(true);
+        if(Hint.Kind==FCampusInteraction::Pickup&&Panel->ProjectWorldLocationToScreen(Hint.Anchor,Screen,true))
+        {
+            const float X=Screen.X/S,Y=Screen.Y/S-20;
+            const float A=.78f+.19f*FMath::Sin(3.f*Time);
+            Glow(X,Y,21,Alpha(China,.66f));
+            Diamond(X,Y,6.5f,Alpha(China,A),3.7f);
+            Diamond(X,Y,6.5f,Alpha(Pale,A),1.7f);
+            Diamond(X,Y,1.6f,Alpha(Snow,A),1.75f);
+        }
+    }
+    if(Target.Kind!=FCampusInteraction::None&&(!Pickup||MarkItems)&&Panel->ProjectWorldLocationToScreen(Target.Anchor,Screen,true))
     {
         const float X=Screen.X/S,Y=Screen.Y/S;
         if(X>26&&X<W-26&&Y>0&&Y<H)
         {
             // Leave the object and aiming reticle visible. At the top of the
             // view hang the badge below the point instead of clipping it.
-            const float Dir=Y<84?1.f:-1.f;
-            const float At=Y+Dir*58.f;
-            Line(X,Y+Dir*20,X,At-Dir*22,Alpha(China,.78f),3);
-            Line(X,Y+Dir*20,X,At-Dir*22,Pale,1.25f);
-            Diamond(X,Y+Dir*19,2.1f,Pale,1.7f);
-            InteractKey(X,At);
+            const auto* Prop=Pickup?Panel->NearLoot.FindChecked(Target.Index).Get():nullptr;
+            float Above=Y-20,Below=Y+20;
+            if(Prop)
+            {
+                // Project the oriented bounds so a vertical sword, broom or
+                // shotgun stays readable under the brushwork at close range.
+                const auto& Box=Prop->LocalItemBounds();
+                for(int Corner=0;Corner<8;++Corner)
+                {
+                    const FVector Local(Corner&1?Box.Max.X:Box.Min.X,Corner&2?Box.Max.Y:Box.Min.Y,Corner&4?Box.Max.Z:Box.Min.Z);
+                    FVector2D Edge;
+                    if(!Panel->ProjectWorldLocationToScreen(Prop->GetActorTransform().TransformPosition(Local),Edge,true))continue;
+                    Above=FMath::Min(Above,float(Edge.Y/S)-6);
+                    Below=FMath::Max(Below,float(Edge.Y/S)+6);
+                }
+            }
+            const float Dir=Above<90.f&&Below<H-100.f?1.f:-1.f;
+            const float StartY=Dir>0?Below:Above;
+            const float At=FMath::Clamp(StartY+Dir*(Prop?56.f:38.f),36.f,H-36.f);
+            Line(X,StartY,X,At-Dir*22,Alpha(China,.78f),3);
+            Line(X,StartY,X,At-Dir*22,Pale,1.25f);
+            Diamond(X,StartY,2.1f,Pale,1.7f);
+            if(Prop)
+            {
+                const int Slot=Prop->Slot;
+                const bool Full=Gear->Stock[Slot]>=DreamGear::StackLimit(Slot);
+                const FString Name=DreamGear::Item(Slot).Name;
+                const FString Key=Panel->KeyLegend(EKeys::E);
+                const float KeyR=Key.Len()>1?FMath::Clamp(Key.Len()*8.f+23,46.f,112.f):37.f;
+                const float Half=KeyR+Name.Len()*10.f+61.f;
+                const float Start=FMath::Clamp(X-Half,8.f,W-2*Half-8.f);
+                Sweep(Start-36,At-34,2*Half+72,73,Tone(0x070C0D,.94f),1);
+                InteractKey(Start+KeyR,At);
+                Glyph(Full?TEXT("已满"):TEXT("拾取"),Start+2*KeyR+24,At,19,Full?Tone(0xFF9875):Pale,true,Kai,true);
+                Glyph(Name,Start+2*KeyR+64,At,22,Silk,false,Kai,true);
+            }
+            else InteractKey(X,At);
         }
     }
     if(Panel->NoticeTime>0)
     {
         const float O=Ease(Panel->NoticeTime*3.f);
-        const float D=Panel->HintTime>0?H-113:H-54;
+        const float D=Panel->HintTime>0?H-181:H-144;
         const float B=FMath::Clamp(float(Panel->Notice.Len()*22+156),393.f,1000.f);
         Sweep((W-B)*.5f,D-30,B,62,Tone(0x020507,.84f*O),1);
         Glyph(Panel->Notice,W*.5f,D,21,Alpha(Silk,O),true,Kai,true);
@@ -670,62 +809,295 @@ void ACampusHud::LargeMap()
 void ACampusHud::GearIcon(int Slot,float X,float Y,float K,FLinearColor Color)
 {
     if(Slot<0||Slot>=DreamGear::Count)return;
+    if(Slot==DreamGear::Rook)
+    {
+        // Preserve the narrow gap between the paired barrels at hotbar scale.
+        for(float V:{-7.4f,-2.8f})
+        {
+            Line(X-5*K,Y+V*K,X+25*K,Y+V*K,Color,3.25f*K);
+            Line(X+25*K,Y+(V-2.1f)*K,X+25*K,Y+(V+2.1f)*K,Color,1.4f*K);
+        }
+        Box(X-17*K,Y-9*K,12*K,10*K,Color);
+        Box(X+2*K,Y+.2f*K,15*K,2.4f*K,Color);
+        Line(X-13*K,Y-3*K,X-21*K,Y+11*K,Color,7.8f*K);
+        Line(X-17*K,Y+6*K,X-8*K,Y+6*K,Color,1.6f*K);
+        Line(X-8*K,Y+6*K,X-4*K,Y,Color,1.6f*K);
+        Line(X-11*K,Y-1*K,X-12*K,Y+3*K,Color,1.5f*K);
+        return;
+    }
+    // The atlas ends at the torch. Draw the open eye with a crescent pupil
+    // at the requested size, keeping the same diamond as the other charms.
+    static_assert(DreamGear::Torch==15);
+    if(Slot==DreamGear::EnergyCharm)
+    {
+        Diamond(X,Y,15*K,Color,1.2f*K);
+        Glyph(TEXT("元"),X,Y,16*K,Color,true,Kai);
+        return;
+    }
+    if(DreamGear::Food(Slot))
+    {
+        auto Stroke=[&](float A,float B,float U,float V,float Weight=1.4f)
+        {
+            Line(X+A*K,Y+B*K,X+U*K,Y+V*K,Color,Weight*K);
+        };
+        if(Slot==DreamGear::Noodles)
+        {
+            Stroke(-14,-3,14,-3);Stroke(-7,9,7,9);Stroke(-6,11,6,11);
+            for(int Sign:{-1,1}){Stroke(14*Sign,-3,12*Sign,4);Stroke(12*Sign,4,7*Sign,9);}
+            Stroke(-2,-3,12,-14);Stroke(3,-3,16,-14);
+            for(int I:{-8,-4}){Stroke(I,-6,I-1,-9);Stroke(I-1,-9,I,-12);}
+        }
+        else if(Slot==DreamGear::Chips)
+        {
+            for(int A:{-1,1})
+            {
+                Stroke(-10,12*A,10,12*A,2);Stroke(-9,9*A,9,9*A);
+                Stroke(10*A,-12,8*A,0);Stroke(8*A,0,10*A,12);
+            }
+            Diamond(X,Y,5*K,Color,K);Stroke(-6,1,6,-1,2);
+        }
+        else
+        {
+            Stroke(-6,-12,6,-12,2);Stroke(-6,12,6,12,2);
+            for(int A:{-1,1})
+            {
+                Stroke(6*A,-12,8*A,-9);Stroke(8*A,-9,8*A,9);Stroke(8*A,9,6*A,12);
+            }
+            if(Slot>=DreamGear::Pepsi)
+            {
+                for(int I=0;I<14;++I)
+                    Stroke(5*FMath::Cos(PI*I/7),5*FMath::Sin(PI*I/7),5*FMath::Cos(PI*(I+1)/7),5*FMath::Sin(PI*(I+1)/7),1);
+                Stroke(-5,1,5,-1,2);
+            }
+            else{Stroke(-8,4,-3,0,2);Stroke(-3,0,3,1,2);Stroke(3,1,8,-4,2);}
+            if(Slot==DreamGear::CokeZero||Slot==DreamGear::PepsiZero)Stroke(-6,8,6,8,1.7f);
+        }
+        return;
+    }
+    if(Slot==DreamGear::NightSight)
+    {
+        Diamond(X,Y,13.5f*K,Color,K);
+        for(int Side:{-1,1})
+        {
+            const float V=Side*K;
+            Line(X-7.7f*K,Y,X-3.6f*K,Y+3.55f*V,Color,1.4f*K);
+            Line(X-3.6f*K,Y+3.55f*V,X,Y+4.35f*V,Color,1.4f*K);
+            Line(X,Y+4.35f*V,X+3.6f*K,Y+3.55f*V,Color,1.4f*K);
+            Line(X+3.6f*K,Y+3.55f*V,X+7.7f*K,Y,Color,1.4f*K);
+        }
+        Line(X-.7f*K,Y-2.35f*K,X-1.8f*K,Y+.55f*K,Color,1.7f*K);
+        Line(X-1.8f*K,Y+.55f*K,X+.43f*K,Y+1.86f*K,Color,2.f*K);
+        Line(X+.43f*K,Y+1.86f*K,X+2.43f*K,Y+.62f*K,Color,1.35f*K);
+        return;
+    }
     Field(X-32*K,Y-16*K,64*K,32*K,(Slot%4)*256,(Slot/4)*128,256,128,Color);
 }
 void ACampusHud::GearList()
 {
     using namespace DreamGear;
+    using namespace CampusBag;
+    const auto* G=Panel->Walker->Gear.Get();
+    const float C=W*.5f,D=H*.5f;
+    const bool Testing=G->BagTab==Scenes;
+    Box(0,0,W,H,Tone(0x06090B,.75f));
+    Sweep(C-869,D-439,1779,890,Tone(0x091011,.99f));
+    Box(C-647,D-377,1294,754,Tone(0x101717,.88f));
+    Tile(C-647,D-377,1294,754,528,640,288,288,Tone(0xAD966C,.072f));
+    Script(TEXT("背 包"),C-600,D-319,55,Snow);
+    Seal(C-462,D-347,TEXT("一中"),29);
+    const TCHAR* Pages[]={TEXT("随身物品"),TEXT("创造"),TEXT("场景")};
+    for(int I=0;I<(Panel->bDemo&&!Panel->Books?3:2);++I)
+    {
+        const float X=C-266+I*175;
+        const bool Hot=Active(PageKey+I,X-83,D-352,166,66),Current=G->BagTab==I;
+        if(Current)Sweep(X-106,D-351,212,65,Pale,0);
+        else if(Hot)Glow(X,D-319,103,Alpha(Gold,.15f));
+        Glyph(Pages[I],X,D-319,25,Current?China:Hot?Pale:Silk,true,Kai);
+    }
+    Action(CloseBag,TEXT("返回"),C+482,D-319,124);
+    Rule(C-616,D-267,1232,.85f);Rule(C-616,D+286,1232,.85f);
+    if(Testing)SceneList();
+    else BagGrid();
+    if(G->FeedbackLeft>0)Glyph(G->Feedback,C-598,D+330,19,Pale,false,Kai,true);
+    else if(G->BagTab==Pack)
+    {
+        int Filled=0;
+        for(int I=0;I<BagCells;++I)Filled+=G->CellItem(I)!=Empty;
+        Glyph(FString::Printf(TEXT("%02d / %02d"),Filled,BagCells),C-598,D+330,20,Gold,false,Numeral);
+        Rule(C-498,D+330,137,.38f);
+        if(Filled)Rule(C-498,D+330,137.f*Filled/BagCells,1.f);
+    }
+    Glyph(FString::Printf(TEXT("生命 %.0f    能量 %d / %d"),G->Health,G->Energy,G->MaxEnergy),
+        C+399,D+330,20,Pale,true,Kai,true);
+    if(Panel->bBagDragging&&G->BagTab==Pack)
+    {
+        const int ItemId=G->CellItem(Panel->BagDragFrom);
+        if(!ItemId||Mx<0||My<0)return;
+        const float X=FMath::Clamp(Mx+9,57.f,W-57),Y=FMath::Clamp(My-14,46.f,H-46);
+        Glow(X,Y,92,Alpha(China,.87f));
+        Box(X-54,Y-36,108,72,Tone(0x141E20,.96f));
+        Rule(X-54,Y-36,108,.98f);Rule(X-54,Y+36,108,.98f);
+        GearIcon(ItemId,X,Y,1.5f,Rune(ItemId)||Food(ItemId)?Hue(ItemId):Pale);
+        if(G->Stock[ItemId]>1)Glyph(FString::FromInt(G->Stock[ItemId]),X+43,Y-22,16,Silk,true,Numeral);
+    }
+}
+
+void ACampusHud::BagGrid()
+{
+    using namespace DreamGear;
+    using namespace CampusBag;
     auto* G=Panel->Walker->Gear.Get();
     const float C=W*.5f,D=H*.5f;
-    // The first four atlas rows hold the inventory. Remaining rows store HUD strokes.
-    static_assert(DreamGear::Count==16);
-    Box(0,0,W,H,Tone(0x060A0C,.78f));
-    Sweep(C-817,D-399,1706,802,Tone(0x0B1112,.975f));
-    Tile(C-605,D-343,1210,690,528,640,288,288,Tone(0xAD966C,.045f));
-    Script(TEXT("行 囊"),C-575,D-295,54,Snow);
-    Seal(C-440,D-320,TEXT("随身"),25);
-    Rule(C-600,D-244,1200,.84f);
-    Action(754,TEXT("返回"),C+436,D-293,138);
-    const float Right=C+349;
-    for(int I=0;I<DreamGear::Count;I++)
+    const bool Catalog=G->BagTab==Creative;
+    const bool Drag=Panel->bBagDragging;
+    const int N=Catalog?int(DreamGear::Count):BagCells;
+    for(int I=0;I<N;++I)
     {
-        const float X=C-435+(I/BagRows)*309.f,Y=D+(I%BagRows-3.5f)*56.f;
-        const bool Hot=Active(700+I,X-148,Y-27,296,54);
-        if(Hot&&G->WheelIndex!=I){G->WheelIndex=I;Panel->MenuTone(0);}
-        const bool Lit=G->WheelIndex==I;
-        if(Lit)Sweep(X-187,Y-30,393,60,Tone(0xE5D4B4));
-        else Rule(X-141,Y+27,282,.25f);
-        if(I==G->Selected)Diamond(X-127,Y,4,Lit?Ember:Gold,2);
-        GearIcon(I,X-80,Y,1.09f,Lit?China:Rune(I)?Hue(I):Silk);
-        Glyph(Item(I).Name,X-29,Y,21,Lit?China:Silk,false,Kai,!Lit);
+        // Catalog entries have stable item IDs. A pack cell has no meaning
+        // beyond the stack the player put there, including the very first one.
+        if(Catalog&&I==0)continue;
+        const int Id=Catalog?I:G->CellItem(I);
+        const int Position=Catalog?I-1:I;
+        const float X=C-549+(Position%BagColumns)*131.f,Y=D-186+(Position/BagColumns)*130.f;
+        const bool Hot=Active(Cell+I,X-65.5f,Y-65,131,130);
+        if(Hot&&HoverCell!=I){HoverCell=I;CellEntered=Time;}
+        if(Hot&&Panel->BagDragFrom==INDEX_NONE&&G->WheelIndex!=I&&Time-CellEntered>=.14f)
+        {
+            G->WheelIndex=I;
+            if(Id)Panel->MenuTone(0);
+        }
+        const bool Source=Drag&&Panel->BagDragFrom==I;
+        const bool Drop=Drag&&Hot&&!Source;
+        const bool Selected=!Drag&&G->WheelIndex==I;
+        const bool Lit=Drop||(Selected&&Id);
+        const auto Accent=Lit?China:Silk;
+        Box(X-61,Y-60,122,120,Lit?Tone(0xE7D5B0):Tone(0x273535,Id&&!Source?.78f:.43f));
+        Rule(X-61,Y+59,122,Lit?.96f:Id?.37f:.18f);
+        if(Lit)
+        {
+            Tile(X-61,Y-60,122,120,528,640,288,288,Tone(0x50401E,.17f));
+            Box(X-61,Y-60,122,3,Gold);
+        }
+        else if(Selected||Hot||Source)
+        {
+            const auto Edge=Alpha(Gold,Source?.45f:.92f);
+            for(int A:{-1,1})for(int B:{-1,1})
+            {
+                Line(X+A*61,Y+B*60,X+A*46,Y+B*60,Edge,1.5f);
+                Line(X+A*61,Y+B*60,X+A*61,Y+B*45,Edge,1.5f);
+            }
+        }
+        if(!Id||Source)continue;
+        const int CountHeld=G->Stock[Id];
+        GearIcon(Id,X,Y-9,1.55f,Lit?China:Rune(Id)||Food(Id)?Hue(Id):Silk);
+        Glyph(Item(Id).Name,X,Y+34,18,Accent,true,Kai);
+        if(!Catalog&&CountHeld>1)
+            Glyph(FString::Printf(TEXT("×%d"),CountHeld),X+39,Y-44,16,Lit?China:Pale,true,Numeral);
+        if(Catalog)continue;
+        if(Id==G->Selected)Diamond(X-45,Y-44,5,Lit?Ember:Gold,2);
+        for(int J=0;J<3;++J)if(G->Quick[J]==Id)
+            Glyph(FString::FromInt(J+1),X-29,Y-44,16,Lit?China:Gold,true,Numeral);
     }
-    const int Slot=G->WheelIndex;
-    const auto& Info=Item(Slot);
-    Rule(C+116,D-175,461,.55f);
-    Glyph(Info.Category,Right,D-202,20,Gold,true,Kai);
-    Glow(Right,D-82,168,Alpha(Hue(Slot),.24f));
-    Field(Right-113,D-195,226,226,0,740,280,280,Alpha(Gold,.14f),-7.f);
-    GearIcon(Slot,Right,D-83,3.45f,Rune(Slot)?Hue(Slot):Pale);
-    Script(Info.Name,Right,D+31,37,Snow,true);
-    Glyph(Info.Detail,Right,D+86,18,Muted,true,Kai);
-    if(Gun(Slot))
-        Glyph(FString::Printf(TEXT("弹匣    %d / %d"),G->Ammo[Slot],Info.Capacity),Right,D+129,19,Silk,true,Kai);
-    else if(Rune(Slot))
-        Glyph(G->Cooldown[Slot]>0?FString::Printf(TEXT("余息    %.1f 秒"),G->Cooldown[Slot]):TEXT("施符消耗一颗灵力"),Right,D+129,19,Silk,true,Kai);
-    else if(Melee(Slot))
-        Glyph(Slot==Broom?TEXT("横扫"):Slot==Racket?TEXT("快击"):TEXT("斜斩"),Right,D+129,20,Silk,true,Kai);
-    else if(Slot==Torch)
-        Glyph(G->TorchOn()?TEXT("已点亮"):TEXT("已关闭"),Right,D+129,19,G->TorchOn()?Gold:Silk,true,Kai);
-    Rule(C+116,D+178,461,.55f);
-    Glyph(TEXT("快捷栏"),Right,D+207,19,Gold,true,Kai);
-    for(int I=0;I<3;I++)
+    const int Slot=Catalog?FMath::Clamp(G->WheelIndex,0,int(DreamGear::Count)-1):G->CellItem(G->WheelIndex);
+    const float X=C+408;
+    Line(C+190,D-232,C+190,D+252,Alpha(Gold,.34f));
+    if(Slot)
     {
-        const float X=Right+(I-1)*110.f,Y=D+269;
-        const bool Hot=Active(750+I,X-49,Y-32,98,64);
-        Sweep(X-68,Y-32,142,64,Hot?Pale:Tone(0x43443F,.77f));
-        GearIcon(G->Quick[I],X,Y,1.29f,Hot?China:G->Quick[I]==Slot?Pale:Silk);
+        const auto& Info=Item(Slot);
+        const int Limit=StackLimit(Slot);
+        Glyph(FString::Printf(TEXT("%s    ·    %d / %d"),Info.Category,G->Stock[Slot],Limit),X,D-225,19,Gold,true,Kai);
+        Glow(X,D-144,138,Alpha(Hue(Slot),.24f));
+        Field(X-83,D-227,166,166,0,740,280,280,Alpha(Gold,.14f),-7.f);
+        GearIcon(Slot,X,D-144,3.08f,Rune(Slot)||Food(Slot)?Hue(Slot):Pale);
+        Script(Info.Name,X,D-57,36,Snow,true);
+        Glyph(Info.Detail,X,D-9,17,Silk,true,Kai);
+        if(Catalog)
+        {
+            if(G->Stock[Slot]<Limit)
+            {
+                Action(Confirm,TEXT("添加一件"),X-169,D+83,155,true);
+                Action(Secondary,TEXT("补满"),X+14,D+83,155);
+            }
+            else Glyph(TEXT("已满"),X,D+83,20,Gold,true,Kai);
+        }
+        else
+        {
+            FString Status;
+            if(Gun(Slot))Status=FString::Printf(TEXT("弹药  %d / %d"),G->Ammo[Slot],Info.Capacity);
+            else if(Rune(Slot)&&G->Remaining[Slot]>0)Status=FString::Printf(TEXT("剩余 %.1f 秒"),G->Remaining[Slot]);
+            else if(Rune(Slot)&&G->Cooldown[Slot]>0)Status=FString::Printf(TEXT("冷却 %.1f 秒"),G->Cooldown[Slot]);
+            else if(Slot==Torch)Status=G->TorchOn()?TEXT("已点亮"):TEXT("已关闭");
+            Glyph(Status,X,D+26,18,Muted,true,Kai);
+            const bool Use=Food(Slot)||Rune(Slot);
+            Action(Confirm,TEXT("取出"),X-171,D+83,Use?103:157,true);
+            if(Use)Action(Secondary,Food(Slot)?TEXT("食用"):TEXT("施符"),X-51,D+83,102);
+            Action(Discard,TEXT("移出"),X+(Use?68:14),D+83,Use?103:157);
+        }
     }
-    Rule(C-600,D+329,1200,.8f);
+    else
+    {
+        Ginkgo(X-25,D-75,178,-31,Alpha(Gold,.105f));
+        Ginkgo(X+61,D-34,89,12,Alpha(Gold,.078f));
+    }
+    if(Catalog)return;
+    Rule(X-187,D+136,374,.5f);
+    Glyph(TEXT("快捷栏"),X,D+163,18,Gold,true,Kai);
+    for(int I=0;I<3;++I)
+    {
+        const float A=X+(I-1)*114.f,Y=D+220;
+        const bool Hot=Active(QuickKey+I,A-53,Y-32,106,64);
+        const int Bound=G->Quick[I];
+        Box(A-52,Y-31,104,62,Hot?Pale:Tone(0x33403B,.87f));
+        if(G->CellFor(Bound)!=INDEX_NONE)
+            GearIcon(Bound,A+7,Y,1.05f,Hot?China:Bound==Slot?Pale:Silk);
+        Glyph(FString::FromInt(I+1),A-39,Y-15,16,Hot?China:Pale,true,Numeral);
+    }
+}
+
+void ACampusHud::SceneList()
+{
+    using namespace CampusBag;
+    auto* G=Panel->Walker->Gear.Get();
+    const float C=W*.5f,D=H*.5f;
+    const auto& Info=ADreamBook::SubjectInfo(Panel->SceneSubject);
+    const auto Light=FMath::Lerp(Tone(Info.Color),Silk,.22f);
+    const TCHAR* Verbs[]={TEXT("添加一个怪物到场上"),TEXT("切换下一个学科"),TEXT("怪物行为"),
+        TEXT("暂停怪物行动"),TEXT("清空场上怪物"),TEXT("进入书灵图鉴")};
+    const FString Detail[]={FString(Info.Name)+TEXT("书灵"),TEXT("共九科"),Panel->bDummy?TEXT("固定靶"):TEXT("追击"),
+        Panel->bFreeze?TEXT("已暂停"):TEXT("行动中"),FString::Printf(TEXT("%d 只"),Panel->Monsters.Num()),TEXT("演示与试战")};
+    static_assert(UE_ARRAY_COUNT(Verbs)==ScenarioRows&&UE_ARRAY_COUNT(Detail)==ScenarioRows);
+    Glyph(TEXT("场 景 列 表"),C-596,D-218,25,Gold,false,Kai);
+    for(int I=0;I<ScenarioRows;++I)
+    {
+        const float X=C-596,Y=D-149+I*73.f;
+        const bool Hot=Active(Scenario+I,X-13,Y-34,630,68);
+        if(Hot)G->SceneRow=I;
+        const bool On=G->SceneRow==I;
+        if(On)Sweep(X-90,Y-36,778,74,Pale,0);
+        else Rule(X,Y+36,585,.34f);
+        Glyph(FString::Printf(TEXT("%02d"),I+1),X+24,Y,19,On?Ember:Gold,true,Numeral);
+        Glyph(I==3&&Panel->bFreeze?TEXT("恢复怪物行动"):Verbs[I],X+70,Y,24,On?China:Silk,false,Kai);
+        Glyph(Detail[I],X+484,Y,20,On?China:Pale,true,Kai);
+        Chevron(X+572,Y,true,On?China:Gold);
+    }
+    const float X=C+332;
+    Line(C+50,D-230,C+50,D+240,Alpha(Gold,.42f));
+    Glyph(TEXT("选 择 书 灵"),X,D-215,24,Gold,true,Kai);
+    for(int I=0;I<ADreamBook::Count;++I)
+    {
+        const float A=X+(I%3-1)*155,B=D-139+I/3*65;
+        const bool Hot=Active(SubjectKey+I,A-72,B-28,144,56),Selected=Panel->SceneSubject==I;
+        const auto& Entry=ADreamBook::SubjectInfo(I);
+        const auto Color=Tone(Entry.Color);
+        Box(A-71,B-27,142,54,Selected?Alpha(Color,.24f):Tone(0x344140,.61f));
+        if(Hot||Selected)Line(A-71,B+27,A+71,B+27,Color,2);
+        Diamond(A-43,B,Selected?7:5,Color,Selected?3:1.5f);
+        Glyph(Entry.Name,A+11,B,22,Hot||Selected?Snow:Silk,true,Kai);
+    }
+    Glow(X,D+99,126,Alpha(Light,.14f));
+    Script(Info.Spell,X,D+92,37,Light,true);
+    Glyph(Info.Counter,X,D+144,20,Silk,true,Kai,true);
+    Glyph(FString::Printf(TEXT("%s   %.1f 秒    %s"),Info.Affliction,Info.Duration,Info.Effect),X,D+200,19,Light,true,Kai,true);
 }
 void ACampusHud::Scope(float Aim)
 {
@@ -775,7 +1147,7 @@ void ACampusHud::Scope(float Aim)
     Glass.BlendMode=SE_BLEND_Translucent;
     Canvas->DrawItem(Glass);
     const auto Etch=Panel->TimeOfDay==3?Tone(0xD78B4B,A*.74f):Tone(0x0C1011,A*.94f);
-    const float Focus=C/FMath::Tan(FMath::DegreesToRadians(Panel->Walker->Lens->FieldOfView*.5f));
+    const float Focus=LensFocus(Canvas,C,Panel->Walker->Lens->FieldOfView);
     const float Tick=Focus*.005f;
     for(int I=0;I<4;++I)
     {
@@ -824,15 +1196,18 @@ void ACampusHud::GearPanel()
         const float X=L+15+I*27.f;
         const bool Full=I<G->Energy;
         const float Pulse=Full?0.f:FMath::Sin(G->Exhausted/.48f*PI);
-        Field(X-3,HealthY+19,29,29,128*I,609,128,126,Tone(0x090909,.84f));
-        Field(X,HealthY+21,23,23,128*I,609,128,126,Full?FLinearColor::White:Alpha(Snow,.16f+.45f*Pulse));
-        if(I==G->Energy&&G->Recharge>0)
-        {
-            const float T=G->Recharge/UDreamGear::RechargeSeconds;
-            Field(X,HealthY+21+23*(1-T),23,23*T,128*I,609+126*(1-T),128,126,Alpha(Snow,.61f));
-        }
+        Field(X-3,HealthY+20,29,29,128*I,609,128,126,Tone(0x090909,.84f));
+        Field(X,HealthY+22,23,23,128*I,609,128,126,Full?FLinearColor::White:Alpha(Snow,.16f+.45f*Pulse));
     }
-    if(!G->ThroughScope())
+    if(G->Selected==Racket)
+    {
+        const float T=G->RacketProgress();
+        GearIcon(Racket,L+122,HealthY+34,.73f,T>=1?Snow:Hue(Racket));
+        Field(L+143,HealthY+30,132,8,0,517,1024,96,Alpha(Silk,.25f));
+        if(T>0)Field(L+143,HealthY+30,132*T,8,0,517,1024*T,96,T>=1?Snow:Hue(Racket));
+    }
+    const bool HasQuickItem=G->Stock[G->Quick[0]]||G->Stock[G->Quick[1]]||G->Stock[G->Quick[2]];
+    if(!G->ThroughScope()&&HasQuickItem)
     {
         const float QuickY=H-62.f,QuickC=W*.5f;
         Sweep(QuickC-196,QuickY-37,392,77,Tone(0x06090A,.82f),1);
@@ -847,8 +1222,11 @@ void ACampusHud::GearPanel()
                 Field(X-38,QuickY+19,79,8,0,517,1024,96,Pale);
             }
             if(I)Box(X-43,QuickY-8,1,16,Alpha(Gold,.29f));
+            if(!QuickSlot||!G->Stock[QuickSlot])continue;
             GearIcon(QuickSlot,X,QuickY+1,Current?1.07f:.91f,Tone(0x060606,.9f));
-            GearIcon(QuickSlot,X,QuickY-1,Current?1.07f:.91f,Current?Pale:Alpha(Silk,.88f));
+            GearIcon(QuickSlot,X,QuickY-1,Current?1.07f:.91f,!G->HasItem(QuickSlot)?Alpha(Silk,.33f):Current?Pale:Alpha(Silk,.88f));
+            if(Rune(QuickSlot)||Food(QuickSlot)||G->Stock[QuickSlot]>1)
+                Glyph(FString::FromInt(G->Stock[QuickSlot]),X+24,QuickY+6,16,Pale,true,Numeral,true);
         }
     }
     const int Slot=G->Selected;
@@ -859,12 +1237,44 @@ void ACampusHud::GearPanel()
     const bool Ready=!G->Changing()&&!G->ReloadLeft&&!G->InspectTime()&&!G->IsPhasing();
     const bool Blocked=Weapon&&G->Obstructed();
     const auto Warm=Tone(0xff996b);
+    if(Food(Slot)||Rune(Slot))
+    {
+        const float X=W-151.f,Y=H-63.f;
+        Sweep(X-170,Y-55,344,104,Tone(0x080A0A,.83f),1);
+        Glyph(FString::Printf(TEXT("%s   × %d"),Item(Slot).Name,G->Stock[Slot]),X,Y-15,21,Silk,true,Kai,true);
+        const FString Cmd=Food(Slot)?Panel->KeyLegend(EKeys::RightMouseButton)+TEXT("  食用"):
+            Panel->KeyLegend(EKeys::LeftMouseButton)+(G->IsPhasing()&&Slot==Veil?TEXT("  解除"):TEXT("  施符"));
+        if(G->EatProgress()>0)Field(X-84,Y+13,168*G->EatProgress(),9,0,517,1024*G->EatProgress(),96,Pale);
+        else Glyph(Cmd,X,Y+16,18,Pale,true,Kai,true);
+    }
+    if(G->FeedbackLeft>0&&Panel->NoticeTime<=0)
+    {
+        const float A=Ease(G->FeedbackLeft*4.f);
+        Sweep(C-282,H-168,564,58,Tone(0x080A0A,.84f*A),1);
+        Glyph(G->Feedback,C,H-140,20,Alpha(Silk,A),true,Kai,true);
+    }
     if(Weapon||Cast||Blade)
     {
-        const float F=1.f-G->Aim, Space=6.26f+G->Spread*3.19f;
-        if(Weapon&&F>.012f&&Ready&&!Blocked)
+        const float F=1.f-G->Aim;
+        if(Weapon&&(F>.012f||Slot==Rook)&&Ready&&!Blocked)
         {
-            for(int j=0;j<4;j++)
+            const float Focus=LensFocus(Canvas,C,Panel->Walker->Lens->FieldOfView);
+            const float Space=Focus*FMath::Tan(FMath::DegreesToRadians(G->ShotHalfAngle()));
+            if(Slot==Rook)
+            {
+                // A broken circle still shows the shot cone over the bead in ADS.
+                const float Opacity=.46f+F*.44f;
+                for(int J=0;J<32;++J)
+                {
+                    if(J%8==0)continue;
+                    const float U=J*PI/16.f,V=(J+1)*PI/16.f;
+                    const float X0=C+Space*FMath::Cos(U),Y0=D+Space*FMath::Sin(U);
+                    const float X1=C+Space*FMath::Cos(V),Y1=D+Space*FMath::Sin(V);
+                    Line(X0,Y0,X1,Y1,Tone(0x111111,Opacity*.59f),2.8f);
+                    Line(X0,Y0,X1,Y1,Alpha(Snow,Opacity),1.3f);
+                }
+            }
+            else for(int j=0;j<4;j++)
             {
                 const float X=FMath::Cos(j*PI*.5f),AxisY=FMath::Sin(j*PI*.5f);
                 Line(C+Space*X,D+Space*AxisY,C+(Space+8)*X,D+(Space+8)*AxisY,Tone(0x111111,F*.58f),3.05f);
@@ -882,6 +1292,11 @@ void ACampusHud::GearPanel()
             for(int X:{-1,1})for(int AxisY:{-1,1})
                 Line(C+8*X,D+8*AxisY,C+15*X,D+15*AxisY,Alpha(Pale,Hit),2.1f);
             Glyph(FString::Printf(TEXT("+%d"),G->LastPoints),C+38,D-26-(1-Hit)*28,25,Alpha(Pale,Hit),true,Numeral,true);
+            if(Slot==Rook&&G->TargetUp()&&G->PlateHits>0)
+            {
+                Sweep(C-99,D-124,198,42,Tone(0x080A0A,.83f*Hit),1);
+                Glyph(FString::Printf(TEXT("弹丸命中 %d / %d"),G->PlateHits,RookPellets),C,D-103,19,Alpha(Snow,Hit),true,Kai,true);
+            }
         }
     }
     if(G->TargetUp())
@@ -907,12 +1322,15 @@ void ACampusHud::GearPanel()
         Field(C-56,D+34,112*Fill,10,0,517,1024*Fill,96,Fill<1?Pale:Hue(Slot));
     }
     int ActiveCount=0;
-    for(int I:Runes)if(G->Remaining[I]>0||(I==Slot&&G->Cooldown[I]>0))
+    for(int I:Runes)if(G->Remaining[I]>0||(I==Slot&&G->Cooldown[I]>0)||(I==NightSight&&G->HasNightSight()))
     {
         const float X=L+38+44*ActiveCount++;
         const float Fraction=G->Remaining[I]/RuneDuration(I);
         Glow(X,HealthY-27,31,Tone(0x090B0C,.83f));
-        GearIcon(I,X,HealthY-27,.96f,Fraction>0?Hue(I):Muted);
+        const bool Sight=I==NightSight&&G->HasNightSight();
+        GearIcon(I,X,HealthY-27,.96f,Fraction>0||Sight?Hue(I):Muted);
+        if(Sight)Glyph(Fraction>0?FString::Printf(TEXT("%d 秒"),FMath::CeilToInt(G->Remaining[I])):TEXT("夜视"),
+            X,HealthY-53,16,Snow,true,Kai,true);
         if(Fraction>0)Field(X-16,HealthY-11,32*Fraction,4,0,517,1024*Fraction,96,Hue(I));
     }
     if(G->TorchOn())
@@ -1252,6 +1670,7 @@ void ACampusHud::DrawHUD()
 {
     Super::DrawHUD();
     Panel=Cast<ACampusGuide>(PlayerOwner);
+    BagActions.Reset();
     Hovered=INDEX_NONE;
     if(!Canvas||!Panel)return;
     if(!bReady)LoadArt();
@@ -1293,14 +1712,24 @@ void ACampusHud::DrawHUD()
         case ECampusPage::Film:Film();break;
         case ECampusPage::Walk:
             if(Panel->Walker->Gear->SmokeBlind>0)
-                Box(0,0,W,H,Tone(0xC0CDD0,Panel->Walker->Gear->SmokeBlind));
-            if(!Panel->bQuiet&&!Panel->Walker->Gear->bWheel){Walk();Meter();}
+                Box(0,0,W,H,Panel->Walker->Gear->SmokeVeil());
+            if(Panel->Books&&!Panel->Walker->Gear->bWheel)
+            {
+                BookOverlay();
+                if(!Panel->Books->bTrial)break;
+            }
+            else if(!Panel->bQuiet&&!Panel->Walker->Gear->bWheel)
+            {
+                Walk();Meter();
+                if(Panel->bDemo&&!Panel->Books)DemoOverlay();
+            }
             if(Panel->Walker->Gear->Selected==DreamGear::Dusk)Scope(Panel->Walker->Gear->Aim);
             if(!Panel->bQuiet||Panel->Walker->Gear->bWheel)GearPanel();
             if(Panel->TravelFade>0)Box(0,0,W,H,Tone(0x090A0A,.98f*Ease(Panel->TravelFade/.42f)));
             if(Panel->PhotoFlash>0)Box(0,0,W,H,Tone(0xFFF7E4,.31f*Panel->PhotoFlash/.18f));
             break;
     }
+    if(Hovered<CampusBag::Cell||Hovered>=CampusBag::Cell+DreamGear::BagCells)HoverCell=INDEX_NONE;
     if(bBlocked){bBlocked=false;Modal();}
     if(Panel->bIsTest){Panel->HudUsec+=(FPlatformTime::Seconds()-Start)*1.e6;Panel->HudFrames++;}
 }

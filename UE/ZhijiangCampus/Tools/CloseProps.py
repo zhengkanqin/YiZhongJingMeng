@@ -31,43 +31,8 @@ def build(g):
     def wrap(a,b,r,turns,c,m='Cloth',width=.046,sign=1):
         t=np.linspace(0,1,turns*20+1)
         cord(g,[(r*cos(tau*k*turns),sign*r*sin(tau*k*turns),a+k*(b-a)) for k in t],width,c,m,6,1)
-    g.start('Broom')
-    pole(-24,45,1.27,'ab8048','Bamboo',1.064)
-    for z in [-17,-4.3,8.6,21.7,36.3]:
-        r=1.27-(z+24)*.003
-        pole(z-.38,z+.33,r+.068,'856034','Bamboo',r+.096)
-        pole(z,z+.135,r+.117,'59472c','Bamboo')
-        pole(z+.16,z+.23,r+.122,'d6ae64','Bamboo')
-    pole(-6.14,5.9,1.36,'55412b','Cloth')
-    wrap(-6.14,5.93,1.354,15,'9e7741')
-    for i in range(16):
-        a=i*tau/16
-        r=1.19
-        cord(g,[(r*cos(a),r*sin(a),9.32),((r-.076)*cos(a+.077),(r-.076)*sin(a+.077),21.4)],
-             .022,rng.choice(['88643f','ae884f','c39550']),'Bamboo',5,1)
-    # Layered sorghum heads, grouped by sheaf; a red binding crosses both faces.
-    for j in range(13):
-        f=(j-6)/6
-        end=75.5-4.7*f*f+rng.uniform(-1,1)
-        y=12.54*f
-        base=rng.choice(['88703d','ab8443','987742','ba9550'])
-        sweep(g,[(0,f,40,.65,.76),(0,f*3.85,45,1.36,.86),
-            (0,f*7.58,51,1.32,1.017),(.51,y*.82,62,1.45,1.13),
-            (1.46,y,end,.68,.86)],base,'Bamboo',10,3)
-        for i in range(14):
-            d=rng.uniform(-1.04,1.04)
-            x=rng.choice([-1,1])*rng.uniform(.85,1.91)
-            tip=(x+1.76+rng.uniform(-.83,.29),y+d+rng.uniform(-.47,.47),end+rng.uniform(-1.4,2.16))
-            cord(g,[(x*.44,f*2.25+d*.36,42),(x,f*6.43+d*.57,49.3),
-                (x+.32,f*9.51+d,60),(x+1.01,y*.94+d,68),tip],
-                rng.uniform(.055,.117),rng.choice(['d2b064','e5c778','c49348','aa7e42','846537']),'Bamboo',5,2)
-    for z,r in [(40,2.1),(44,4.35),(49.5,7.94),(55,9.6)]:
-        for i in range(4):
-            a=np.linspace(0,tau,41)
-            cord(g,[(2.025*cos(t),r*sin(t),z+i*.31+.07*sin(t*2)) for t in a],.204,
-                '793b28' if i in (0,3) else 'b76a34','Cloth',6,1)
-    for j in range(-4,5):
-        cord(g,[(-1.96,j*1.69,49.8),(-2.091,(j+.46)*1.91,55.49),(-1.94,(j+1)*1.69,49.8)],.117,'79452d','Cloth',6,1)
+    import Broom
+    Broom.build(g)
 
     g.start('Racket')
     pole(-10.94,8.9,1.416,'1a2831','Grip')

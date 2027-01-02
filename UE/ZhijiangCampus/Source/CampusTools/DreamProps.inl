@@ -9,6 +9,10 @@ UMaterial* PropMaterial(const FString& Key,FInput& Input)
     M->SetUsageByFlag(MATUSAGE_InstancedStaticMeshes,true);
     M->SetShadingModel((Flags&1)?MSM_Unlit:MSM_DefaultLit);
     if(Flags&2)M->BlendMode=BLEND_Translucent;
+    // Dense smoke scatters incident light from every direction. A surface
+    // normal on the moving envelope must not make it look like a shiny ball.
+    const bool Smoke=Key==TEXT("Vapour");
+    if(Smoke)M->TranslucencyLightingMode=TLM_VolumetricNonDirectional;
     if(Flags&4)M->BlendMode=BLEND_Additive;
     if(Flags&8){M->BlendMode=BLEND_Masked;M->OpacityMaskClipValue=.39f;}
     if(Flags&6)M->bDisableDepthTest=false;
@@ -102,7 +106,14 @@ UMaterial* PropMaterial(const FString& Key,FInput& Input)
     if(auto* V=Channel(3,false))D->EmissiveColor.Connect(0,V);
     if(auto* V=Channel(4,true))
     {
-        if(Flags&8)D->OpacityMask.Connect(0,V);
+        if(Smoke)
+        {
+            auto* Soft=Node<UMaterialExpressionDepthFade>(M,-206,420);
+            Soft->InOpacity.Connect(0,V);
+            Soft->FadeDistanceDefault=16.f;
+            D->Opacity.Connect(0,Soft);
+        }
+        else if(Flags&8)D->OpacityMask.Connect(0,V);
         else D->Opacity.Connect(0,V);
     }
     M->PostEditChange();Save(M);

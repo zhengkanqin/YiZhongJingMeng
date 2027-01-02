@@ -1,5 +1,7 @@
 #include "CampusGuide.h"
 #include "CampusHud.h"
+#include "CampusWalker.h"
+#include "DreamGear.h"
 #include "ExamDesk.h"
 #include "Components/StaticMeshComponent.h"
 #include "InputKeyEventArgs.h"
@@ -39,13 +41,13 @@ namespace CampusFrontTests
             {EKeys::C,P::Film,-1,D::None}, // 422
             {EKeys::Right,P::Film,-1,D::None}, // 423
             {EKeys::Escape,P::Cover,4,D::None}, // 424
-            {EKeys::Down,P::Cover,0,D::None}, // 425
+            {EKeys::Down,P::Cover,5,D::None}, // 425
             {EKeys::Enter,P::Walk,-1,D::None}, // 426
             {EKeys::Escape,P::Guide,0,D::None}, // 427
             {EKeys::Up,P::Guide,12,D::None}, // 428
             {EKeys::Left,P::Guide,11,D::None}, // 429
             {EKeys::Enter,P::Cover,0,D::None}, // 430
-            {EKeys::Up,P::Cover,4,D::None}, // 431
+            {EKeys::Up,P::Cover,5,D::None}, // 431
             {EKeys::F1,P::Guide,0,D::None}, // 432
             {EKeys::G,P::Guide,0,D::None}, // 433
             {EKeys::A,P::Guide,0,D::None}, // 434
@@ -83,6 +85,7 @@ namespace CampusFrontTests
             {EKeys::LeftMouseButton,P::Cover,0,D::None}, // 466
             {EKeys::RightMouseButton,P::Cover,0,D::Quit}, // 467
             {EKeys::LeftMouseButton,P::Cover,0,D::None}, // 468
+            {EKeys::LeftMouseButton,P::Cover,5,D::None}, // 469
         };
         static const FStep FromHome[]={
             {EKeys::F1,P::Guide,0,D::None},       // 480
@@ -103,15 +106,25 @@ void ACampusGuide::FrontTest(int Stage)
 {
     const auto* Event=CampusFrontTests::Find(Stage);
     if(!Event)return;
+    if(TourFrames==1&&Stage==469){HomeChoice=0;SetPage(ECampusPage::Cover);Waypoint=0;}
     const float Dt=GetWorld()->GetDeltaSeconds();
-    if(Page==ECampusPage::Walk)Explore(Dt);
+    if(Page==ECampusPage::Walk&&bDemo)BookFrame(Dt);
+    else if(Page==ECampusPage::Walk)Explore(Dt);
     else if(Page==ECampusPage::Film)FrameFilm(Dt);
     else if(Page==ECampusPage::Storm)StormFrame(Dt);
     else MenuInput();
-    if(TourFrames==4||TourFrames==6)
+    auto Key=[&](FKey Input,int Start)
     {
-        const bool Press=TourFrames==4;
-        InputKey(FInputKeyEventArgs::CreateSimulated(Event->Input,Press?IE_Pressed:IE_Released,Press?1.f:0.f));
+        if(TourFrames!=Start&&TourFrames!=Start+2)return;
+        const bool Press=TourFrames==Start;
+        InputKey(FInputKeyEventArgs::CreateSimulated(Input,Press?IE_Pressed:IE_Released,Press?1.f:0.f));
+    };
+    if(Stage==426)Key(EKeys::Down,1); // Wrap from the demo to the tour.
+    Key(Event->Input,4);
+    if(Stage==469)
+    {
+        if(TourFrames==9&&Page==ECampusPage::Walk&&bDemo&&!Books&&Monsters.IsEmpty()&&!Storm)Waypoint=1;
+        Key(EKeys::Escape,11);
     }
 }
 
@@ -120,9 +133,38 @@ void ACampusHud::TestPointer()
     if(!Panel->TourSequence.IsValidIndex(Panel->TourStep))return;
     // In the gear case Tab opens first, then the pointer clicks the row on frame 12.
     const int Stop=Panel->TourSequence[Panel->TourStep];
-    if(Panel->TourFrames>(Stop==675?14:Stop==766?23:5))return;
     const float Base=(H-900)*.5f,Menu=FMath::Max(.068f*W,(W-1784)*.66f);
     const float C=W*.5f,Mid=H*.5f,X=C-614,Y=Mid-402;
+    if(Stop>=912&&Stop<=923)
+    {
+        using namespace DreamGear;
+        // Coordinates use the same logical space as the actual pointer, with
+        // a held interval over the source, travel, and a pause before release.
+        auto CellAt=[&](int I){return FVector2D(C-549+(I%BagColumns)*131,Mid-186+(I/BagColumns)*130);};
+        FVector2D From,To;
+        switch(Stop)
+        {
+            case 912:From=CellAt(Ward);To=CellAt(0);break;
+            case 913:From=CellAt(Kite);To=CellAt(PepsiZero);break;
+            case 914:From=CellAt(NightSight);To=FVector2D(C+408,Mid+220);break;
+            case 915:From=CellAt(Reed);To=FVector2D(C+682,Mid);break;
+            case 916:From=CellAt(Reed);To=CellAt(Chips);break;
+            case 917:From=To=CellAt(Noodles);break;
+            case 918:From=To=CellAt(Panel->Walker->Gear->BagTab==Creative?EnergyCharm-1:EnergyCharm);break;
+            case 919:From=To=CellAt(PepsiZero);break;
+            case 920:From=CellAt(Rook);To=CellAt(0);break;
+            case 922:From=CellAt(Sword);To=CellAt(0);break;
+            case 923:From=CellAt(0);To=CellAt(22)+FVector2D(32,14);break;
+            default:return;
+        }
+        // The screenshot is drawn just after TourTick resets TourFrames.
+        const double T=Panel->TourFrames?FMath::Clamp((Panel->TourFrames-15)/8.,0.,1.):1.;
+        const auto P=FMath::Lerp(From,To,T);
+        Mx=P.X;My=P.Y;
+        Panel->bPointer=true;
+        return;
+    }
+    if(Panel->TourFrames>(Stop==874?32:Stop>=873&&Stop<=884?25:Stop==675?14:Stop==766?23:5))return;
     switch(Panel->TourSequence[Panel->TourStep])
     {
         case 734: Mx=C;My=Mid;break;
@@ -142,8 +184,21 @@ void ACampusHud::TestPointer()
         case 464: Mx=X+857;My=Y+719;break;
         case 466: Mx=C-112;My=Mid+65;break;
         case 468: Mx=C+112;My=Mid+65;break;
+        case 469: Mx=Menu+191;My=Base+743;break;
         case 486: Mx=X+610;My=Y+719;break;
-        case 675: Mx=C-435;My=Mid-27;break; // Reed
+        case 675: Mx=C-156;My=Mid-186;break; // Reed
+        case 874:
+            if(Panel->TourFrames<=13){Mx=C-91;My=Mid-319;}
+            else if(Panel->TourFrames<25){Mx=C-156;My=Mid+74;}
+            else if(Panel->TourFrames==25||Panel->TourFrames==26){Mx=C-91;My=Mid-319;}
+            else {Mx=C-25;My=Mid+74;}
+            break;
+        case 875:Mx=C-549;My=Mid+204;break;
+        case 876:Mx=C+106;My=Mid+74;break;
+        case 880:
+            if(Panel->TourFrames<=14){Mx=C+332;My=Mid-74;}
+            else {Mx=C-357;My=Mid-149;}
+            break;
         case 766:
             if(Panel->TourFrames<8)return;
             if(Panel->TourFrames<14){Mx=X+1014;My=Y+509;}
@@ -175,6 +230,9 @@ bool ACampusGuide::FrontCheck(int Stage) const
     if(!bReference&&Menu!=bHideWorld)return false;
     switch(Stage)
     {
+        case 407:return Storm&&!bDemo;
+        case 408:return !Storm&&!bDemo;
+        case 469:return Waypoint==1&&!bDemo&&!Books&&Monsters.IsEmpty()&&!Storm;
         case 412:return RateChoice==1;
         case 413:return RateChoice==0;
         case 415:case 456:return bShowFps;

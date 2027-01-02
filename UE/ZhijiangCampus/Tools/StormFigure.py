@@ -3,7 +3,7 @@ Her neutral eye line is Z=0 in the head piece. The portrait is a proportion refe
 only: no photograph, pixels, alpha cards, or local files are required for export.
 """
 import numpy as np
-from math import pi, sin,cos,exp
+from math import pi, sin,cos
 import random
 from PropSurface import sweep,cord,ribbon,strip,smooth_path
 
@@ -17,6 +17,7 @@ def portrait(g):
         (-2.46,9.27,9.4,9.76),(.37,9.01,9.36,10.09),(3.98,8.74,9.24,9.92),
         (6.57,8.11,8.61,9.24),(8.73,6.81,7.36,7.94),(10.69,4.31,4.66,5.4),
         (11.52,1.36,1.83,2.2),(11.67,.05,.08,.08)])
+    profile=smooth_path(profile,10)
     # Depth relief is continuous around the face, including the nose, eyelids and mouth.
     def bell(x,c,w):return np.exp(-((x-c)/w)**2)
     def mouth(y):
@@ -26,7 +27,7 @@ def portrait(g):
         a=np.abs(y)
         cheek=bell(a,5.02,2.91)*bell(z,-3.68,3.82)
         chin=bell(y,0,3.66)*bell(z,-11.35,1.54)
-        orbit=bell(a,3.69,2.327)*bell(z,.02,1.19)
+        orbit=bell(a,3.69,2.42)*bell(z,.02,1.39)
         brow=bell(a,3.88,2.61)*bell(z,1.56+.25*a/5,.791)
         nose=(1.19*bell(y,0,1.13)*bell(z,-1.48,3.89)
               +1.77*bell(y,0,1.294)*bell(z,-3.48,1.25)
@@ -41,11 +42,13 @@ def portrait(g):
         groove=bell(y,0,.32)*bell(z,-5.62,.846)
         browline=bell(z,3.41-.027*y*y,.144)*bell(y,.834,4.7)
         drainage=bell(a,2.92-.092*z+.091*np.sin(2.1*z+.36*y),.175)*bell(z,-2.84,2.47)
-        depth=cheek*.76+chin*.58-orbit*.83+brow*.46+nose-wing*.26-crease*.153+lip-line*.083
-        depth-=.164*furrow+.616*hollow+.14*groove+.045*browline
+        fold=bell(z,-2.29+.084*(a-3.14)**2,.167)*bell(a,4.11,1.94)
+        socket=bell(a,4.,2.117)*bell(z,-.86,1.19)
+        depth=cheek*.67+chin*.51-orbit*1.06+brow*.53+nose-wing*.26-crease*.193+lip-line*.094
+        depth-=.164*furrow+.841*hollow+.14*groove+.045*browline+.081*fold
         val=(.55+.16*cheek+.13*brow+.086*nose-.53*orbit-.44*wing-.283*crease-.135*lip-.45*line
              -.26*bell(z,-9.34,.754)*bell(y,0,3.)-.13*bell(z,-12.,1.)
-             -.19*furrow-.21*hollow-.14*groove-.061*browline-.26*drainage)
+             -.19*furrow-.21*hollow-.14*groove-.061*browline-.141*drainage-.104*fold-.16*socket)
         return depth,np.maximum(.03,val)
     def frontal(y,z):
         w,f,b=(np.interp(z,profile[:,0],p) for p in profile.T[1:])
@@ -60,10 +63,13 @@ def portrait(g):
     depth,shade=shape(y,z)
     x-=depth*np.maximum(0,np.cos(t))**.4
     scale=.26+.74*np.clip(np.cos(t),0,1)
+    # The broad shadow from the wet fringe covers more of the far temple.
+    # It softens over the cheek, well before the tips of the individual locks.
+    scale=scale*(1.-.42*bell(y,6.29,3.12)*bell(z,1.34,8.3)-.29*bell(z,7.73,2.55))
     points=np.stack([x,y,np.broadcast_to(z,y.shape)],axis=2)
-    tint=(shade*scale)[:,:,None]*np.array([.91,.92,.96])
+    tint=(shade*scale)[:,:,None]*np.array([1.,.923,.882])
     lips=bell(z,mouth(y)-.061,.495)*bell(y,0,3.42)
-    tint+=lips[:,:,None]*np.array([.123,-.12,-.064])
+    tint+=lips[:,:,None]*np.array([.073,-.106,-.061])
     strip(g,'Umbra',np.clip(tint,.005,1.),points,-g.X,True)
     g.face('Umbra',.041,points[0],-g.Z);g.face('Umbra',.026,points[-1],g.Z)
     def trace(y,z,k=.05):return (frontal(y,z)-k,y,z)
@@ -101,7 +107,7 @@ def portrait(g):
              for y in np.linspace(-3.93,3.52,47)],.017,'Umbra',8,1)
     # A damp, broken edge on the lower lip and a single runnel from the brow.
     for y0,y1 in [(-1.81,-.37),(-.23,.54),(.98,1.39)]:
-        cord(g,[trace(y,mouth(y)-.341,.047) for y in np.linspace(y0,y1,9)],.045,.41,'Umbra',6,1)
+        cord(g,[trace(y,mouth(y)-.341,.047) for y in np.linspace(y0,y1,9)],.041,.29,'Umbra',6,1)
     for y,z,r in [(-3.25,-3.49,.144),(3.39,-5.08,.119),(3.58,-4.54,.069),
                   (-5.83,-6.26,.107),(-2.76,4.142,.084)]:
         g.oval(trace(y,z,.034),(r,r*.86,r*1.628),.197,'Spectacles',10,8)
@@ -117,7 +123,7 @@ def portrait(g):
         sweep(g,[(*p,.114+.049*max(0,p[2]),.125+.031*max(0,p[2])) for p in rim],'943835','Spectacles',10,1)
         for j in (0,1):
             c=12+j*12
-            cord(g,[p-g.X*.161 for p in rim[c-4:c+4]],.039,.613,'Spectacles',7,1)
+            cord(g,[p-g.X*.161 for p in rim[c-4:c+4]],.036,.291,'Spectacles',7,1)
         grid=np.array([[lens(t,r) for t in np.linspace(0,2*pi,65)[:-1]] for r in np.linspace(.0001,1,10)])
         strip(g,'GlassLens',(.64,.77,.87),grid,-g.X,True)
         # Tiny droplets cling to the lower rims, leaving the sightline clear.
@@ -129,104 +135,110 @@ def portrait(g):
         g.box((-8.078,7.599*s,.617),(.361,.857,.574),'723735','Spectacles',.08)
         g.oval((-8.281,7.67*s,.65),(.08,.123,.095),.84,'Spectacles',13,8)
     cord(g,[(-10.493,-.887,1.15),(-10.684,0,1.02),(-10.493,.887,1.15)],.175,'68252d','Spectacles',10)
-    # The distinctive off-centre part, full crown and long stepped side locks.
-    cap=[]
-    for v in np.linspace(0,1,51):
-        row=[]
-        for t0 in np.linspace(-pi,pi,88,endpoint=False):
-            # The crown sits left of the glasses bridge, sweeping across the temples.
-            edge=abs(t0+.145)
-            stop=.816+.325*(1.-cos(t0))+.608*min(1.85,edge**2.155)+.114*(t0<0)*min(edge,1.)
-            stop+=.013*sin(9*t0)-.007*sin(17*t0)
-            a=.001+v*min(2.85,stop)
-            row.append((-11.921*sin(a)*cos(t0)+.348,
-                        10.991*sin(a)*sin(t0)-.81*(1-v),13.23*cos(a)-.166+.286*sin(1.5*t0)*sin(a)))
-        cap.append(row)
-    strip(g,'WetHair',.083,cap,-g.X,True)
-    # Fine break-up along the hairline. Vary the crown arcs and lock lengths so
-    # the silhouette stays legible through rain at small pixel sizes.
+    wet_hair(g,rng)
+
+
+def wet_hair(g,rng):
+    """An offset parting, a tucked temple and a long, ragged wet curtain."""
+    from PropSurface import unit
+
+    def lock(path,width,depth,pigment,sections=9):
+        # Transport each ribbon of hair along its own comb line. A lenticular
+        # section turns into a flat blade at the tip, not a bundle of tubes.
+        rows=smooth_path(path,5)
+        tangent=unit(np.gradient(rows,axis=0))
+        across=unit(g.X-tangent[:,:1]*tangent)
+        thick=np.cross(tangent,across)
+        phase=rng.uniform(0,2*pi)
+        t=np.linspace(0.,1.,len(rows))[:,None]
+        theta=np.linspace(0.,2*pi,sections,endpoint=False)[None,:]
+        taper=(.53+.47*np.sin(np.minimum(1.,t*2.6)*pi*.5))*(1.-.988*t**4)
+        twist=.26*np.sin(phase+t*6.)*t
+        u=np.cos(theta)*taper*width
+        v=np.sin(theta)*taper*depth
+        points=(rows[:,None,:]+across[:,None,:]*(u*np.cos(twist)-v*np.sin(twist))[:,:,None]
+               +thick[:,None,:]*(v*np.cos(twist)+u*np.sin(twist))[:,:,None])
+        uv=np.stack([u+phase,np.broadcast_to(t,u.shape)],axis=2).reshape(-1,2)
+        strip(g,'WetHair',pigment,points,loop=True,uv=uv)
+
+    # The underlayer follows the skull, with an irregular diagonal hairline.
+    t=np.linspace(-pi,pi,84,endpoint=False)[None,:]
+    v=np.linspace(.001,1.,29)[:,None]
+    angle=t+.28
+    edge=.914+.26*(1.-np.cos(angle))+.68*np.minimum(1.8,angle*angle)
+    a=v*(edge+.024*np.sin(13.*t)-.011*np.sin(19.*t))
+    shell=np.stack([.31-11.74*np.sin(a)*np.cos(t),
+                   10.64*np.sin(a)*np.sin(t)-.86*(1-v),
+                   12.56*np.cos(a)+.217*np.sin(2*t)*np.sin(a)],axis=2)
+    strip(g,'WetHair',.046,shell,-g.X,True)
+    sweep(g,[(6,0,8.71,5.1,2.27),(8,0,2,9.6,3.12),(8,0,-7,10.6,4.88),
+             (6.4,0,-17,11.6,5.82),(4.31,.97,-24,15.24,4.34),(3,1,-30,15.7,.24)],
+             .046,'WetHair',33,5,g.X,wrinkle=.044)
     for s in (-1,1):
-        for j in range(18):
-            k=j/17
-            u=rng.uniform(-.273,.331)
-            width=rng.uniform(.037,.137) if j<8 else rng.uniform(.146,.362)
-            points=[
-                (-8.611+4.283*k,-1.717+.441*k,9.51+2.693*k,width*.37,width*.61),
-                (-8.969+3.677*k,s*(2.58+u)-1.157,9.032+2.789*k,width*1.41,width),
-                (-8.025+2.453*k,s*(6.077+u)-.738,7.347+3.24*k,width*1.33,width*.91),
-                (-6.767+2.343*k,s*(8.438+u),3.57+3.171*k,width*1.6,width),
-                (-5.64+2.479*k,s*(9.875+u),.635+k*1.009,width*1.24,width*.821),
-                (-6.157+2.971*k,s*(10.354+u),-5.602-4.62*k,width*.886,width*.729),
-                (-7.559+3.342*k,s*(10.467+rng.uniform(-.17,.75)),-13.84-rng.uniform(.5,9.047),.008,.005)]
-            sweep(g,points,rng.uniform(.074,.212),'WetHair',7,4,g.Y)
-    for i in range(7):
-        off=(i-3.)*.086
-        cord(g,[(-8.96,-1.51+off,9.53),(-9.91,-3.46+off,8.53),
-            (-9.933,-4.562+off,7.38),(-9.54,-5.42+off,5.576+i*.167)],
-            .034 if i%2 else .064,.103,'WetHair',5)
-    for s in [-1,1]:
-        sweep(g,[(1.41,s*4.82,10.41,2.58,1.44),(.33,s*8.93,5.29,4.64,2.007),
-            (1.94,10.37*s,-2.,5.67,1.791),(2.1,10.96*s,-9.37,6.67,1.79),
-            (1.88,s*11.991,-15.47,6.91,1.799),(-1.72,s*(14.58-.91*s),-21.87-s*1.588,6.49,1.07),
-            (-3.55,s*15.17,-24.72,1.981,.057)],.062,'WetHair',23,4,g.Y,.91,wrinkle=.045)
-        for j in range(28):
-            f=j/27
-            # Vary each lock along the curve rather than a repeated straight fringe.
-            d=rng.uniform(-.62,.61)
-            thick=rng.uniform(.327,.741) if j%3 else rng.uniform(.081,.213)
-            length=-18.8-6.6*sin(2.13+f*2.95)-rng.uniform(0,3.44)
-            data=[(-8.76+f*16.4,-1.83+f*1.37,7.96+5.15*sin(.344+2.444*f),.416,.132),
-                (-8.48+f*14.71,5.52*s-.79,7.079+4.148*sin(.213+2.627*f),1.192,thick),
-                (-6.73+f*13.,8.979*s-.29,3.533+4.081*sin(.128+f*2.924),1.22,thick),
-                (-5.68+f*12.874,s*(10.28+d),-1.421+f*1.95,1.39,thick),
-                (-5.86+f*13.28,s*(10.524+.4*f+d),-8.143,1.617,thick),
-                (-6.911+f*13.566,s*(11.046+d),-14.29,1.376,.794*thick),
-                (-9.76+f*13.513,s*(13.216+1.833*d),length-1.2,.772,.57*thick),
-                (-12.48+f*13.138,s*(14.363+d*3.92),length-2.85,.037,.016)]
-            sweep(g,data,rng.uniform(.047,.143),'WetHair',9,4,g.Y,wrinkle=.038)
-        for j in range(13):
-            f=j/12.
-            rr=rng.uniform(.021,.081)
-            cord(g,[(-9.3+f*12,2.8*s,9.61+sin(f*2.8)*3.),(-6+f*12,10.57*s,3.15),
-                (-6.1+f*12,s*(11.48+sin(f*11)),-6.54),(-7+f*12,12.56*s,-14.62),
-                (-11+f*10.99,s*rng.uniform(12.2,17),-rng.uniform(21.,27.01))],rr,.16,'WetHair',5,5)
-    sweep(g,[(6,0,9.1,5.1,2.27),(8,0,2,9.51,3.12),(8,0,-7,10.23,4.88),(7,0,-17,12.1,5.82),
-             (5,0,-23,15.6,4.34),(3,0,-29,16.77,.24)],.074,'WetHair',33,5,g.X,wrinkle=.044)
-    # Plaster a few irregular wet locks to the forehead. The outer two fall
-    # forward of the spectacles, then bend back to meet the lapels.
-    locks=[
-        [(-8.04,-2.21,10.32),(-9.3,-3.81,8.47),(-9.24,-5.26,6.78),
-         (-8.47,-6.01,4.54),(-7.97,-6.11,2.63),(-8.08,-5.89,1.17)],
-        [(-8.45,-1.39,9.88),(-9.17,-.93,7.61),(-9.47,.57,5.93),
-         (-9.49,1.84,4.33),(-9.71,2.38,2.39)],
-        [(-7.69,-1.95,10.22),(-9.031,1.37,8.72),(-8.96,4.91,6.75),
-         (-8.76,5.87,3.83),(-9.47,5.87,1.44),(-9.57,5.913,-1.277),
-         (-8.64,6.19,-3.94),(-7.31,6.67,-6.237)],
-        [(-6.21,-5.38,9.87),(-7.58,-7.62,6.75),(-8.32,-7.8,3.36),
-         (-8.92,-7.65,-.11),(-8.27,-7.17,-4.74),(-8.84,-8.22,-9.64),
-         (-8.38,-9.27,-14.41),(-8.62,-8.58,-17.18)],
-        [(-4.61,6.74,10.11),(-6.24,8.12,6.51),(-7.611,8.52,1.951),
-         (-8.29,7.62,-2.861),(-8.067,7.48,-6.91),(-7.64,8.27,-11.88),
-         (-9.87,9.37,-15.61),(-10.14,9.05,-20.76)]]
-    for k,path in enumerate(locks):
-        width=(.182,.084,.139,.317,.43)[k]
+        # The right side sweeps further forward and hangs well past the
+        # collar. The shorter left side breaks against the backlit sky.
+        for j in range(26):
+            k=(j+rng.uniform(-.17,.17))/25.
+            crown=sin(.066+2.93*k)
+            root=-2.31+1.72*k
+            fall=rng.uniform(-.58,.51)
+            lift=rng.uniform(-.19,.33)
+            tip=-22.-(6 if s>0 else 0)-3.2*sin(8*k)-rng.uniform(.1,6.9)
+            part=-1.44 if s>0 else .73
+            path=np.array([
+                (-9.36+17.62*k,root,8.29+4.47*crown+lift),
+                (-9.84+17.78*k,root+s*(3.7+.87*s),8.51+4.28*crown+lift-.26*s),
+                (-9.32+17.82*k,s*(6.26+1.75*crown)-.58,6.29+4.05*crown+lift),
+                (-8.31+16.17*k,s*(8.08+2.73*crown+fall),2.39+3.27*crown+lift),
+                (-7.39+16.42*k,s*(9.34+2.03*crown+fall),-3.53+1.45*k),
+                (-7.95+16.24*k,s*(9.62+2.24*crown+fall*.83),-10.6+1.39*k),
+                (-9.01+15.76*k,s*(10.39+1.64*crown+fall*1.11),-16.98+1.6*k),
+                (-10.57+14.77*k+part,s*(11.73+1.92*crown+fall*1.88),tip*.83),
+                (-13.7+16.16*k+part,s*(12.61+2.77*crown+fall*3.94),tip)])
+            lock(path,rng.uniform(.82,1.64),rng.uniform(.35,.74),rng.uniform(.057,.129),11)
+            if j%2==0:
+                # Broken clumps and loose strands with independent tips.
+                path[:,0]-=.37
+                path[1:4,2]+=.44
+                path[3:,1]+=s*rng.uniform(.55,1.31)
+                path[-1]+=np.array([-.81,s*rng.uniform(-2.,3.),rng.uniform(-4.,3.)])
+                lock(path,.12,.067,.158,6)
+        for j in range(6):
+            k=j/5
+            lock([(-8.13+11.2*k,-1.6,10.23+2.61*sin(k*3.1)),
+                  (-8.63+10.64*k,s*6.61,8.61+3.48*sin(k*2.77)),
+                  (-6.58+10.53*k,s*(10.7+1.37*k),4.46+1.17*k),
+                  (-5.77+9.62*k,s*(12.91+.74*sin(j)),-4.21-j),
+                  (-7.87+9.18*k,s*(13.34+.37*j),-14.26-.91*j),
+                  (-9.14+8.83*k,s*(14.16+.69*j),-22.1-.61*j)],
+                 .089,.055,.186,6)
+
+    # Several rain-plastered wisps pass in front of one lens. The other eye
+    # remains readable through the gaps as the head turns.
+    bangs=[
+        [(-9.21,-2.34,8.92),(-10.18,-4.47,7.43),(-9.53,-5.51,4.89),
+         (-8.81,-5.84,3.04),(-9.31,-5.71,1.85)],
+        [(-9.74,-1.88,8.46),(-10.05,-.72,7.19),(-9.71,.48,5.42),
+         (-9.81,.93,3.31),(-10.19,1.53,2.36)],
+        [(-9.48,-2.18,8.31),(-10.03,.96,7.24),(-9.67,3.71,5.01),
+         (-10.73,4.42,1.81),(-10.81,4.84,-1.16),(-9.35,5.6,-4.91),
+         (-8.68,5.41,-7.41)],
+        [(-8.77,-3.22,9.56),(-8.62,-6.81,7.46),(-8.16,-8.36,3.69),
+         (-8.97,-8.61,-1.23),(-8.09,-8.63,-5.91),(-9.46,-9.37,-10.78),
+         (-8.65,-9.67,-15.83),(-9.03,-8.69,-19.07)],
+        [(-8.92,-.92,9.81),(-9.83,3.41,7.19),(-9.48,5.81,4.41),
+         (-9.76,6.81,.56),(-9.61,6.36,-3.82),(-9.36,7.16,-8.43),
+         (-10.34,7.93,-15.88),(-13.14,9.51,-22.03),(-16.21,9.27,-25.66)]]
+    for i,path in enumerate(bangs):
+        width=(.201,.085,.12,.34,.71)[i]
         for j in range(-2,3):
-            points=[]
-            for i,(x,y,z) in enumerate(path):
-                t=i/(len(path)-1)
-                r=width*(1.-t**3)*(.93 if not j else .232)+.009
-                points.append((x+min(1,abs(j))*.084,y+j*width*(.67+.34*sin(t*6.+j)),
-                               z+t*t*j*.51,r,r*.66))
-            sweep(g,points,.14+.035*j,'WetHair',7,4,g.X,wrinkle=.046)
-    # A few narrow flyaways break the silhouetted edge against the rain.
-    for s in (-1,1):
-        for i in range(6):
-            k=i/5
-            cord(g,[(-5.17+8*k,7.22*s,8.88),(-3.46+7*k,(11.62+.65*k)*s,3.42),
-                    (-2.+7*k,s*(12.53+.65*sin(i)),-4.-i),
-                    (-6.23+7*k,s*(13.86+.28*i),-13.42-.76*i),
-                    (-8.67+7*k,s*(16.65+.49*i),-22.16-.61*i)],
-                .047+.036*k,.214,'WetHair',5,4)
+            t=np.linspace(0.,1.,len(path))
+            p=np.array(path)
+            p[:,0]-=.075*abs(j)
+            p[:,1]+=j*width*(.61+.39*np.sin(t*6.+j))
+            p[:,2]+=t*t*j*.77
+            r=width*(.92 if j==0 else .21)+.012
+            lock(p,r*.78,r,.102+.027*j,8)
 
 def coat(g):
     g.start('Watcher')
@@ -265,7 +277,7 @@ def coat(g):
             g.oval((-14.99+.504*j,5.92*s,z),(.392,.829,.824),.173,ink,16,10)
             g.ring((-15.32+.504*j,5.92*s,z),.54,.04,.29,metal,n=17)
         # Bent arm, slightly gathered fabric at the elbow and a separate fitted cuff.
-        end=np.array([-27.581-1.74*s,-10.1 if s<0 else -.66,110.19 if s<0 else 109.12])
+        end=np.array([-25.84,-10.1,110.19] if s<0 else [-26.51,3.32,108.83])
         elbow=np.array([-12.48,23.31*s,104.43+s*1.104])
         w=(end-elbow)
         elbow_rows=[(-2,14.19*s,133.1+s*.52,5.67,6.01),(-1.3,18.93*s,130.2+s*.47,7.11,8.13),
@@ -280,78 +292,111 @@ def coat(g):
         for t,r,trim in [(-.104,5.47,.331),(-.076,5.42,.258),(.035,5.11,.316)]:
             g.ring(end+t*w,r,.107,trim,ink,g.basis(w),28,6)
         g.tube(end+w*.01,end+w*.067,4.816,.4,ink,30,r2=4.56,lip=.117)
-        # The two hands meet at the sill, one resting over the other as in the reference.
-        if s<0:
-            sweep(g,[(*end,3.86,3.49),(-28.41,-6.25,111.85,3.84,2.71),(-30.22,-3.64,112.24,3.291,2.23)],.308,'Umbra',19)
-            for k in range(4):
-                x=-33+k*1.59
-                sweep(g,[(x,-5.6,112.34,.98,1.),(x-.618,-2.81,111.81,.892,.967),
-                    (x-.751,-.9,109.51,.806,.807),(x-.81,-1.22,107.16+k*.366,.665,.594),
-                    (x-.76,-1.533,106.95+k*.366,.299,.211)],.36-k*.032,'Umbra',10)
-                sweep(g,[(x+.631,-7.32,113.68,.106,.093),(x,-5.88,113.39,.294,.198),
-                         (x-.529,-3.18,112.742,.173,.122),
-                         (x-.725,-2.05,112.13,.021,.036)],.454,'Umbra',9,4)
-            sweep(g,[(-27.,-6.84,112.25,1.44,1.76),(-27.13,-2.87,113.31,1.18,1.28),(-29.12,.42,112.51,1.1,.97),(-29.74,1.08,111.91,.44,.38)],.411,'Umbra')
-        else:
-            sweep(g,[(*end,3.529,3.119),(-30.39,-4.41,108.286,4.262,2.721),(-30.91,-7.891,108.82,4.433,2.163)],.338,'Umbra',19)
-            for j in range(4):
-                x=-33.43+j*1.67
-                sweep(g,[(x,-6.37,108.566,.966,.84),(x,-8.52,108.64,.878,.894),
-                    (x+.07,-10.239,107.45,.915,.786),(x+.49,-11.44,106.711,.388,.352)],.341-j*.033,'Umbra')
-                g.oval((x+.267,-11.083,107.491),(.501,.704,.114),(.473,.39,.373),
-                       'Umbra',12,7,g.rot(g.X,28))
-            sweep(g,[(-31.46,-6.67,108.26,1.54,1.343),(-32.94,-5.48,109.48,1.483,1.579),
-                     (-33.58,-4.78,110.14,1.196,1.182),(-34.16,-3.359,109.81,.748,.776)],.387,'Umbra',15)
-            # Linked bracelet, narrow bright bezel and watch hands.
-            for k in range(3):
-                p=end+w*(.02+k*.039)
-                g.tube(p,p+.77*g.norm(w),3.968,.124 if k==1 else .297,metal,29,lip=.064)
-            center=end+w*.083+np.array([-3.21,0,1.45])
-            g.oval(center,(.455,1.65,1.877),.046,ink)
-            g.ring(center-.39*g.X,1.818,.179,.483,metal)
-            g.ring(center-.55*g.X,1.628,.052,.366,metal)
-            g.tube(center-1.68*g.Y,center-2.235*g.Y,.31,.358,metal,14)
-            g.oval(center-.632*g.X,(.127,.173,.173),.611,metal,13,8)
-            for j in range(12):
-                t=j*pi/6
-                y,z=sin(t),cos(t)
-                cord(g,[center+[-.552,y*1.22,z*1.22],center+[-.552,y*1.556,z*1.556]],.039,.537,metal,5,1)
-            for h in (-.796,.58):
-                cord(g,[center-.51*g.X,center+[-.51,h,.986]],.091,.732,metal,6,1)
-    # Folded blue/magenta scarf, tied on her left. Preserve hue only at lit edges.
-    for j in range(4):
-        edge=ribbon(g,[[(-8.4,-8.61,141.12-j*.87),(-9.9,-8.79,145.81-j*.78)],
-                  [(-15.75,-5.66,137.47-j*1.12),(-15.278,-6.75,141.33-j*.869)],
-                  [(-17.41-j*.26,-.583,135.83-j*1.413),(-17.518-j*.194,.62,140.43-j*1.128)],
-                  [(-14.21,6.89,138.14-j*1.23),(-13.801,6.9,143.88-j*.838)],
-                  [(-8.31,8.41,143.373-j*.91),(-8.12,8.44,146.25-j*.719)]],
-                  (.061,.156+.031*j,.562+.081*j),ink,1.19,4,.25)
-        # Narrow selvedge catches the lightning along the scarf's folded edge.
-        cord(g,edge[:,0]-.106*g.X,.108,(.229,.349,.673),ink,6,1)
-    ribbon(g,[[(-11.772,6.74,137.751),(-12.314,9.38,137.58)],[(-18.93,-2.19,131.38),(-17.22,5.53,132.881)],
-              [(-18.03,-5.71,125.389),(-17.88,-.26,124.87)]],(.302,.314,.768),ink,1.3,4,.71)
-    sweep(g,[(-17.611,-3.84,122.2,2.01,2.18),(-18.119,-3.56,124.38,2.97,3.26),
-             (-17.28,-2.387,126.95,2.266,2.23)],(.561,.214,.364),ink,24,4,g.X,.77,26,.066)
-    for j in range(2):
-        tail=ribbon(g,[[(-17.831,-5.46+j*2,123.582),(-17.69,-2.18+j,123.1)],
-            [(-17.43,-8.16+j*2.897,116.93),(-17.43,-2.276+5.24*j,116.92)],
-            [(-16.87,-7.309+3.07*j,108.11),(-16.03,-2.51+5.078*j,108.12)],
-            [(-15.07,-7.28+3.031*j,95.67),(-15.01,-1.51+5.631*j,97.19)]],
-            (.609,.089,.277) if j else (.097,.154,.531),ink,1.78,6,.5)
-        for i in (1,17):
-            cord(g,tail[:,i]-.09*g.X,.089,(.626,.381,.491) if j else (.231,.296,.611),ink,6,1)
-    # A turned-over diagonal fold wraps the knot and catches the second flash.
-    ribbon(g,[[(-19.61,-5.43,122.22),(-19.32,-6.132,123.877)],
-              [(-20.902,-3.18,123.499),(-21.04,-4.413,125.897)],
-              [(-20.561,-1.635,124.666),(-20.74,-2.835,126.161)],
-              [(-18.461,-.39,125.66),(-18.22,-2.038,127.067)]],
-           (.581,.394,.646),ink,.546,3,.63)
+    clasp(g)
+    scarf(g)
     # Leaf brooch on the lapel.
     cord(g,[(-16.91,7.11,113.62),(-16.872,6.11,116.27),(-16.47,7.891,118.77),(-15.621,8.561,120.774)],.137,.611,metal,7)
     for i,(y,z,s) in enumerate([(7.,115.,1),(6.57,116.581,-1),(7.34,117.69,1),(7.78,118.83,-1),(8.36,119.92,1)]):
         p=np.array([-16.97+i*.297,y,z])
         sweep(g,[(*p,.19,.17),(*(p+[0,s*.61,.416]),.381,.397),(*(p+[0,s*1.089,.96]),.024,.029)],.486,metal,8)
     g.oval((-17.05,6.78,115.317),(.219,.512,.542),.651,metal,14)
+
+
+def clasp(g):
+    """One wrist lies on the sill. Four uneven knuckles fold over it."""
+    skin='Umbra'
+    metal='Spectacles'
+    sweep(g,[(-26.51,3.32,108.83,3.69,3.5),(-28.74,.34,109.31,3.27,3.16),
+             (-30.22,-3.41,109.43,3.18,2.64),(-30.14,-7.19,109.21,3.86,2.12),
+             (-29.36,-9.69,108.83,3.41,1.83)],.373,skin,26,6)
+    for j in range(4):
+        x=-32.17+j*1.66
+        sweep(g,[(x,-8.32,108.64,.93,1.01),(x,-10.61,108.17,.78,.91),
+                 (x+.13,-11.42,107.18,.774,.75),(x+.24,-11.09,106.31,.29,.21)],.314,skin)
+    sweep(g,[(-31.69,-4.11,109.66,1.46,1.38),(-32.86,-6.17,109.81,1.27,1.19),
+             (-33.36,-8.54,108.77,.98,.85),(-32.89,-9.03,108.01,.54,.45)],.343,skin)
+    sweep(g,[(-25.84,-10.1,110.19,3.6,3.25),(-28.68,-8.18,112.73,3.89,2.39),
+             (-30.86,-7.85,113.16,3.99,1.86),(-32.13,-7.43,112.83,3.43,1.55)],
+             .427,skin,26,6)
+    for j in range(4):
+        y=-10.17+j*1.76
+        z=108.17+(.65,-.23,-.63,.18)[j]
+        x=-34.68+(.77,.16,-.23,.32)[j]
+        sweep(g,[(-30.82,y,113.45,1.13,.98),(-32.67,y+.14,112.83,.93,1.06),
+                 (x+.1,y+.28,111.13,.87,.84),(x-.31,y+.19,z+1.02,.73,.78),
+                 (x+.07,y+.08,z,.68,.67),(x+.27,y,z-.44,.39,.32)],
+                 .378+.021*j,skin,14,5,g.Y)
+        g.oval((x-.791,y+.12,z+.41),(.112,.481,.644),(.476,.404,.368),skin,16,9,g.rot(g.Y,-21))
+        sweep(g,[(-28.56,y-.49,114.01,.051,.034),(-30.38,y,114.91,.17,.135),
+                 (-31.91,y+.107,114.27,.169,.132),(-32.71,y+.126,113.69,.021,.017)],
+                 .466,skin,8,4)
+    sweep(g,[(-28.04,-6.42,113.11,1.38,1.63),(-29.66,-4.13,113.29,1.36,1.17),
+             (-31.06,-3.06,112.62,1.11,1.14),(-32.27,-3.21,111.51,.79,.76),
+             (-32.57,-3.48,110.81,.43,.49)],.402,skin,15,5)
+    # Mount the watch flush on the actual wrist axis. The strap disappears
+    # below the case and does not protrude through its face.
+    p=np.array([-29.19,-.63,109.26])
+    axis=g.norm(np.array([-.43,-.91,.061]))
+    for k in (-1,0,1):
+        c=p+axis*k*.66
+        g.tube(c-.32*axis,c+.32*axis,3.36 if k else 3.42,.127 if k else .214,metal,36,lip=.065)
+    normal=g.norm(np.cross(axis,g.Z)+.249*g.Z)
+    basis=g.basis(normal)
+    center=p+normal*3.81
+    g.tube(center-.71*normal,center,1.71,.261,metal,32,lip=.113)
+    g.tube(center,center+.061*normal,1.56,.034,'UmbralCloth',32)
+    g.ring(center+.064*normal,1.61,.131,.39,metal,basis,32)
+    face=center+.107*normal
+    for j in range(12):
+        t=j*pi/6
+        d=basis[:,1]*sin(t)+basis[:,2]*cos(t)
+        cord(g,[face+d*1.13,face+d*1.377],.039,.32,metal,5,1)
+    for h in (-.796,.58):
+        cord(g,[face,face+h*basis[:,1]+.87*basis[:,2]],.067,.44,metal,6,1)
+
+
+def scarf(g):
+    """Drape a single loose cowl with biased folds running into the knot."""
+    ink='UmbralCloth'
+    blue=np.array([.053,.139,.432])
+    plum=np.array([.459,.096,.212])
+    silver=np.array([.421,.386,.478])
+    def silk(rows,a,b,depth):
+        r=smooth_path(np.asarray(rows).reshape(-1,6),6)
+        u=np.linspace(0.,1.,35)[None,:,None]
+        v=np.linspace(0.,1.,len(r))[:,None,None]
+        p=r[:,None,:3]*(1.-u)+r[:,None,3:]*u
+        fold=np.sin(u*pi)*(.85+.46*np.sin(3.6*pi*u+3.*v)+.24*np.sin(7.48*pi*u-3.7*v))
+        p[:,:,0]-=depth*fold[:,:,0]
+        t=np.clip(.58*u+.69*v+.18*np.sin(v*7.+u*4.)-.16,0.,1.)
+        color=((1.-t)*a+t*b)*(.67+.36*fold)
+        strip(g,ink,color,p,-g.X)
+        cord(g,p[:,0],.071,a,ink,6,1)
+    silk([[(-8.53,-9.31,137.81),(-9.34,-8.62,145.86)],
+          [(-14.32,-7.11,131.69),(-14.18,-6.43,142.21)],
+          [(-17.63,-3.43,126.47),(-16.26,-1.14,140.88)],
+          [(-17.93,2.57,131.84),(-15.89,4.72,141.48)],
+          [(-13.04,7.64,136.19),(-12.96,6.92,143.76)],
+          [(-7.54,9.39,139.16),(-8.81,8.46,146.69)]],
+          blue,np.array([.072,.256,.343]),1.76)
+    silk([[(-11.98,7.54,136.21),(-10.92,8.39,142.76)],
+          [(-17.72,.21,128.68),(-17.51,5.84,134.91)],
+          [(-18.48,-5.84,125.37),(-18.25,-.23,125.79)]],blue,silver,1.48)
+    silk([[(-17.96,-5.17,124.1),(-17.87,-2.24,123.8)],
+          [(-17.76,-8.39,117.02),(-17.72,-3.24,116.31)],
+          [(-15.89,-10.49,107.77),(-16.42,-4.92,109.12)],
+          [(-13.93,-9.48,96.43),(-14.29,-3.47,98.28)]],blue,plum,1.59)
+    silk([[(-18.47,-4.92,123.76),(-17.94,-1.54,123.87)],
+          [(-18.19,-5.82,116.69),(-17.47,1.68,116.84)],
+          [(-17.22,-5.29,108.47),(-15.86,4.24,107.36)],
+          [(-15.82,-4.84,96.66),(-14.9,5.41,95.11)]],plum,silver,2.36)
+    sweep(g,[(-17.71,-3.69,122.14,2.15,1.79),(-18.19,-3.37,124.63,3.04,2.81),
+             (-17.38,-2.54,126.74,2.32,2.21)],(.373,.148,.235),ink,28,5,g.X,.74,36,.089)
+    silk([[(-19.41,-5.16,122.14),(-19.49,-6.08,124.36)],
+          [(-20.82,-3.18,123.55),(-20.29,-4.13,126.06)],
+          [(-19.96,-1.46,124.61),(-19.97,-2.54,126.61)],
+          [(-18.12,-.63,125.58),(-17.95,-1.87,127.14)]],plum,silver,.71)
+
 
 def build(g):
     coat(g)

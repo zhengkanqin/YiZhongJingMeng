@@ -3,6 +3,7 @@
 #include "Async/Future.h"
 #include "GameFramework/PlayerController.h"
 #include "CampusFront.h"
+#include "CampusLootSites.h"
 #include "DreamExam.h"
 #include "CampusGuide.generated.h"
 
@@ -50,6 +51,7 @@ private:
     bool CheckInteriorDoors();
     bool CheckStairways();
     FVector LastLitAt=FVector(0,0,100000);
+    bool bRoomLit=false,bIndoors=false,bHallDirty=true;
     void RefreshClassLights();
     float Airflow=0.f;
     bool bBoard=true;
@@ -69,6 +71,21 @@ private:
     int RoomNumber() const;
     bool AtBoard() const;
     FCampusInteraction FindInteraction() const;
+    // Only nearby items need actors. Taken sites stay empty across trips and menu changes.
+    TArray<CampusLootSites::FSite> VisitLoot,DemoLoot;
+    UPROPERTY(Transient) TMap<int32,TObjectPtr<class ADreamPickup>> NearLoot;
+    TOptional<FVector> LootCentre;
+    bool bLootInDemo=false;
+    void StreamLoot();
+    void ClearLootActors();
+    FCampusInteraction FindPickup(bool DistantHint=false) const;
+    void CollectPickup(int32 Index);
+    UPROPERTY(Transient) TObjectPtr<AActor> LakeStudy;
+    bool bInLakeStudy=false;
+    void SetLakeStudy(bool Inside);
+    FCampusInteraction LakeInteraction() const;
+    void UseLake(const FCampusInteraction& Target);
+    bool InStudyBounds(const FVector& P) const;
     void UseNearby();
     bool AtDesk() const;
     void BeginExam();
@@ -147,6 +164,35 @@ private:
     void StepWalkTest();
 
     UPROPERTY(Transient) TObjectPtr<class UDreamStorm> Storm;
+    // Books belongs to the optional archive. Campus monsters have their own actors.
+    UPROPERTY(Transient) TObjectPtr<class ADreamBook> Books;
+    UPROPERTY(Transient) TArray<TObjectPtr<class ADreamBook>> Monsters;
+    bool bDemo=false,bDummy=false,bFreeze=false,bPreviewAtLake=false;
+    int SceneSubject=0,DemoStop=0,DemoLight=0;
+    int SealedEnergy=INDEX_NONE;
+    TArray<int32> DemoAmmo;
+    FVector LastReader=FVector::ZeroVector;
+    FVector PreviewStart=FVector::ZeroVector;
+    FRotator PreviewLook=FRotator::ZeroRotator;
+    int PreviewSlot=0;
+    float PreviewZoom=82;
+    void BeginBooks();
+    void EndBooks();
+    void PreviewBooks();
+    void LeavePreview();
+    void ChooseSubject(int Which);
+    bool AddMonster();
+    void ClearMonsters();
+    void ToggleDummy();
+    void ToggleFreeze();
+    bool Cursed(int Subject) const;
+    bool MonsterSpot(FVector& Spot,const ADreamBook* Ignore=nullptr) const;
+    void RegroupMonsters();
+    void AdvanceMonsters(float Dt);
+    void UpdateSeal();
+    void BookFrame(float Dt);
+    void BookStage(int Stage);
+    bool BookCheck(int Stage) const;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ExamSheet;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ExamPen;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ExamHand;
@@ -190,7 +236,21 @@ private:
     void MenuInput();
     void Activate(int Action);
     void ToggleGearList(bool Open);
+    int BagDragFrom=INDEX_NONE,PackCursor=0,CatalogCursor=0;
+    bool bBagDragging=false;
+    FVector2D BagPressedAt=FVector2D::ZeroVector;
+    void CancelBagDrag();
     bool GearInput(float Dt);
+    void BackpackInput();
+    void SceneAction(int Row);
+    void SupplyStage(int Stage);
+    void SupplyTick(int Stage);
+    bool SupplyAudit(int Stage) const;
+    void LootStage(int Stage);
+    void LootTick(int Stage);
+    bool LootAudit(int Stage);
+    bool ApproachLoot(int Slot);
+    int LootTestIndex=INDEX_NONE;
     void Explore(float Dt);
     void Snap();
     void UpdatePhoto();
@@ -217,7 +277,10 @@ private:
     void PaperTick(int Stage);
     bool PaperAudit(int Stage) const;
     TArray<FString> PreviousStems;
-    static constexpr int LastControlStage=766;
+    static constexpr bool IsControlStage(int Stage)
+    {
+        return (Stage>=670&&Stage<=776)||(Stage>=828&&Stage<=854)||(Stage>=873&&Stage<=884)||(Stage>=912&&Stage<=923);
+    }
     FVector TestThrowRange=FVector::ZeroVector;
     float TestWallContact=0;
     void ControlStage(int Stage);

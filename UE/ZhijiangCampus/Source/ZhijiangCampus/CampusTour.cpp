@@ -1,4 +1,5 @@
 #include "CampusGuide.h"
+#include "CampusDoors.h"
 #include "DreamGear.h"
 #include "DreamStorm.h"
 #include "CampusWalker.h"
@@ -25,7 +26,12 @@
 // A deterministic, opt-in, offline smoke test. Saves and photos go into a separate directory.
 void ACampusGuide::TourStage(int Stage)
 {
-    if(Stage>=670&&Stage<=LastControlStage)ControlStage(Stage);
+    if(bDemo&&(Stage<800||Stage>827))EndBooks();
+    if(Stage>=500&&Stage<=923&&!bDemo)Walker->Gear->ResetSupplies();
+    if(Stage>=800&&Stage<=827)BookStage(Stage);
+    else if(Stage>=855&&Stage<=872)SupplyStage(Stage);
+    else if(Stage>=885&&Stage<=911)LootStage(Stage);
+    else if(IsControlStage(Stage))ControlStage(Stage);
     else if(Stage>=600&&Stage<670)RigStage(Stage);
     else if(Stage>=570&&Stage<=599)PaperStage(Stage);
     else if(Stage>=550&&Stage<=569)
@@ -64,7 +70,7 @@ void ACampusGuide::TourStage(int Stage)
         Gear->Select(I,true);Gear->WheelHint=0;
         if(Stage==500)ToggleGearList(true);
         if(Stage==520||Stage==521||Stage==531)Gear->Practice();
-        if(Stage==522){Gear->Ammo[I]=3;Gear->Reload();}
+        if(Stage==522){Gear->Ammo[I]=1;Gear->Reload();}
         if(Stage==530)Gear->CastRune(Ward);
         if(Stage==532)Gear->CastRune(Ward);
     }
@@ -74,7 +80,7 @@ void ACampusGuide::TourStage(int Stage)
         if(Stage==450)bShowFps=false;
         // All other steps exercise the state left by the preceding key or tap.
     }
-    else if(Stage>=300 && Stage<360)BeginWalkTest(Stage);
+    else if(Stage>=300 && Stage<366)BeginWalkTest(Stage);
     else if(Stage>=150 && Stage<150+CampusPlaces::Count)
     {
         Visit(Stage-150);
@@ -147,7 +153,17 @@ void ACampusGuide::TourStage(int Stage)
             case 227: Visit(0);Walker->Place(FVector(18511,2770,202),FRotator(5,-25,0));bQuiet=true;break;
             case 228: Visit(0);Walker->Place(FVector(11487,3610,98),FRotator(-7,-19,0));bQuiet=true;break;
             case 229: Visit(0);Walker->Place(FVector(21195,-815,102),FRotator(4,149,0));bQuiet=true;break;
-            case 200: Visit(21);bQuiet=true;break;
+            case 200:
+                Visit(21);bQuiet=true;
+                // Traversal is checked in the open state, even after a previous
+                // interaction or phasing test has left a door closed.
+                if(Doors)
+                {
+                    for(int I=0;I<Doors->DoorCount();++I)
+                        if(!Doors->IsOpen(I))Doors->Use({FCampusInteraction::Door,Doors->Threshold(I),I});
+                    Doors->Update(.55f);
+                }
+                break;
             case 201: Visit(19);bQuiet=true;break;
             case 202: Visit(22);UseNearby();bQuiet=true;break;
             case 203: Visit(20);bQuiet=true;break;
@@ -240,6 +256,32 @@ void ACampusGuide::TourStage(int Stage)
             case 147: Visit(6); TimeLight(1); bQuiet=true;break;
             case 148: Visit(14); FlipView(); Walker->Place(FVector(26470,-17380,167),FRotator(-3,13,0)); bQuiet=true;break;
             case 284: Visit(5);SetControlRotation(FRotator(3,-138,0));bQuiet=true;break;
+            case 366:case 367:case 368:case 369:
+                Visit(6);TimeLight(0);bQuiet=true;
+                if(Stage==366)Walker->Place(FVector(7264,-9120,482),FRotator(-6,90,0));
+                if(Stage==367)Walker->Place(FVector(6800,-5380,482),FRotator(-3,0,0));
+                if(Stage==368)Walker->Place(FVector(12560,-9460,482),FRotator(-7,81,0));
+                if(Stage==369)Walker->Place(FVector(19680,5780,405),FRotator(12,90,0));
+                break;
+            // 276..281 is one visit through the actual interact input path.
+            case 276:
+                Visit(5);TimeLight(0);
+                Walker->Place(FVector(27885,10900,114),FRotator(-28,-146,0));
+                break;
+            case 277:case 280:break;
+            case 278:Walker->Place(FVector(24816,8140,-807),FRotator(-20,0,0));break;
+            case 279:Walker->Place(FVector(24530,8140,-807),FRotator(-1,180,0));break;
+            case 281:
+                Visit(5);FlipView();bQuiet=true;
+                Walker->Place(FVector(24870,8140,5880),FRotator(-86,-138,0));break;
+            case 282:case 283:Visit(5);TimeLight(Stage==282?1:3);bQuiet=true;break;
+            case 286:case 287:case 288:case 289:
+                Visit(2);TimeLight(0);bQuiet=true;
+                if(Stage==286)Walker->Place(FVector(8510,-6035,106),FRotator(-33,-36,0));
+                if(Stage==287)Walker->Place(FVector(9005,-6059,106),FRotator(-15,-21,0));
+                if(Stage==288)Walker->Place(FVector(8790,-6035,106),FRotator(-9,180,0));
+                if(Stage==289)Walker->Place(FVector(9230,-5789,106),FRotator(-6,64,0));
+                break;
             case 285: Visit(6);SetControlRotation(FRotator(9,18,0));bQuiet=true;break;
             case 290:case 291:
                 Visit(0);FlipView();TimeLight(2);bQuiet=true;
@@ -292,14 +334,27 @@ void ACampusGuide::Audit(int Stage)
 {
     const FVector P=Walker->GetActorLocation();
     const bool Grounded=Walker->GetCharacterMovement()->IsMovingOnGround();
-    const bool Standing=Page!=ECampusPage::Walk || bFree || (Grounded&&P.Z>-120);
+    const bool Standing=Page!=ECampusPage::Walk || bFree || (Grounded&&(bInLakeStudy?InStudyBounds(P):P.Z>-120));
     const bool InRange=Stage<0||Stage>=CampusPlaces::Count||FVector::Dist2D(P,CampusPlaces::Stops[Stage].Origin())<230;
     bool Passed=Standing&&InRange;
+    if(Stage>=276&&Stage<=281)
+    {
+        const bool Inside=Stage>=277&&Stage<=279;
+        Passed&=IsValid(LakeStudy)&&bInLakeStudy==Inside&&LakeStudy->IsHidden()!=Inside&&
+            LakeStudy->GetActorEnableCollision()==Inside&&InStudyBounds(P)==Inside;
+        if(Stage==276)Passed&=FindInteraction().Kind==FCampusInteraction::PaperBoat;
+        if(Stage==278)Passed&=Notice.Contains(TEXT("致未来的你"));
+        if(Stage==279)Passed&=FindInteraction().Kind==FCampusInteraction::Shore;
+        if(Stage==280)Passed&=FVector::Dist2D(P,CampusPlaces::Stops[5].Origin())<100.;
+    }
     if((Stage>=400 && Stage<470)||(Stage>=480&&Stage<488))Passed&=FrontCheck(Stage);
     const double Travel=FVector::Dist(QAStart,P);
-    if(Stage>=670&&Stage<=LastControlStage)Passed=ControlAudit(Stage);
+    if(IsControlStage(Stage))Passed=ControlAudit(Stage);
+    if(Stage>=800&&Stage<=827)Passed&=BookCheck(Stage);
+    if(Stage>=855&&Stage<=872)Passed&=SupplyAudit(Stage);
+    if(Stage>=885&&Stage<=911)Passed&=LootAudit(Stage);
     if(Stage>=600&&Stage<670)Passed&=RigAudit(Stage);
-    if(Stage>=300&&Stage<360)
+    if(Stage>=300&&Stage<366)
         Passed&=!PathStalled && Waypoint==WalkPath.Num() && WalkPath.Num()>1 && FVector::Dist(WalkPath.Last(),P)<34.;
     if(Stage==98||Stage==99 || (Stage>=150 && Stage<150+CampusPlaces::Count)) Passed&=Travel>27;
     if(Stage==100)Passed&=!bFree&&FVector::Dist2D(P,CampusPlaces::Stops[1].Origin())<230;
@@ -394,7 +449,7 @@ void ACampusGuide::Audit(int Stage)
         Tail(95),Tail(99),Tail(100),Slow,GPUTime.IsEmpty()?0.:GPUTime[GPUTime.Num()/2],
         int(CallsSum/Samples),int(TriSum/Samples),Ratio,HudUsec/FMath::Max(1,HudFrames),
         FanUsec/FMath::Max(1,TourFrames),AudioUsec/FMath::Max(1,TourFrames),int(Page),Choice,int(Dialog),int(bHideWorld));
-    if(Stage>=670&&Stage<=LastControlStage)
+    if(IsControlStage(Stage))
     {
         const auto* G=Walker->Gear.Get();
         Line.RemoveFromEnd(TEXT("\n"));
@@ -403,6 +458,17 @@ void ACampusGuide::Audit(int Stage)
             G->Selected,G->Energy,int(Walker->IsCrouched()),int(Walker->IsProne()),
             Walker->Lens->GetComponentLocation().Z-Walker->GetActorLocation().Z+89.-Walker->BaseAdjustment(),int(bMapMode&&Page==ECampusPage::Album),
             TestEyeHeight-TestLowest,TestJolt);
+        if(Stage>=912&&Stage<=923)
+        {
+            Line.RemoveFromEnd(TEXT("\n"));
+            Line+=FString::Printf(TEXT(" bag=%d tab=%d cursor=%d from=%d dragging=%d cell=%d bound=%d\n"),
+                int(G->bWheel),G->BagTab,G->WheelIndex,BagDragFrom,int(bBagDragging),G->CellItem(G->WheelIndex),G->Quick[1]);
+        }
+        if(Stage>=836&&Stage<=839)
+        {
+            Line.RemoveFromEnd(TEXT("\n"));
+            Line+=FString::Printf(TEXT(" dust=%d sweeps=%d size=%.1f left=%.2f\n"),G->DustAreas(),G->DustSweeps(),G->DustExtent(),G->DustTime());
+        }
         if(Stage==757||Stage==758||Stage==762||Stage==763)
         {
             Line.RemoveFromEnd(TEXT("\n"));
@@ -449,7 +515,15 @@ void ACampusGuide::TourTick()
         if(Cycles)GPUTime.Add(FPlatformTime::ToMilliseconds(Cycles));
     }
     PrevReal=Now;
-    if(Stage>=670&&Stage<=LastControlStage)ControlTick(Stage,Frames);
+    if(IsControlStage(Stage))ControlTick(Stage,Frames);
+    if(Stage>=855&&Stage<=872)SupplyTick(Stage);
+    if(Stage>=885&&Stage<=911)LootTick(Stage);
+    if(Stage>=276&&Stage<=280)
+    {
+        Explore(GetWorld()->GetDeltaSeconds());
+        if((Stage==277||Stage==278||Stage==280)&&(TourFrames==7||TourFrames==9))
+            InputKey(FInputKeyEventArgs::CreateSimulated(KeyFor(EKeys::E),TourFrames==7?IE_Pressed:IE_Released,TourFrames==7?1.f:0.f));
+    }
     if(Stage>=600&&Stage<670)RigTick(Stage,Frames);
     if(Stage>=500&&Stage<540)
     {
@@ -485,7 +559,7 @@ void ACampusGuide::TourTick()
     }
     if(Stage==98||Stage==99 || (Stage>=150 && Stage<150+CampusPlaces::Count))
         if(TourFrames>5 && TourFrames<Frames-5) Walker->Navigate(1,0,Stage==99?.65f:0.f,false);
-    if(Stage>=300&&Stage<360)
+    if(Stage>=300&&Stage<366)
     {
         StepWalkTest();
         if(Waypoint<WalkPath.Num()&&!PathStalled)return;
@@ -798,6 +872,22 @@ void ACampusGuide::BeginWalkTest(int Stage)
         }
         case 358: Add(0,191.,Z);Add(5.23,191.,Z);Add(5.23,185.185,Z);Add(21.36,185.185,Z);Add(21.36,194.23,Z);break;
         case 359: Add(21.36,194.23,Z);Add(21.36,185.185,Z);Add(5.23,185.185,Z);Add(5.23,191.,Z);Add(0,191.,Z);Add(0,211.6,.05);break;
+        case 360:case 361:case 362:case 363:case 364:case 365:
+        {
+            // Front bridges pass the staircase on its landing side.
+            const int Wing=(Stage-360)%3;
+            const double H=Stage<363?3.9:7.68;
+            const double X=Wing==1?158.4:0.;
+            if(Wing==2)
+            {
+                Add(-95.8,211.85,H);Add(-66.5,211.85,H);Add(-66.5,209.47,H);Add(-53.62,209.47,H);
+            }
+            else
+            {
+                Add(X-94.6,72.64,H);Add(X-66.90,72.64,H);Add(X-66.90,70.27,H);Add(X-54.02,70.27,H);
+            }
+            break;
+        }
         case 325: Add(-169.5,254.56,4.45);Add(-144.37,254.56,4.45);Add(-144.37,252.72,4.34);Add(-144.37,242.14,.06);break;
         default:break;
     }

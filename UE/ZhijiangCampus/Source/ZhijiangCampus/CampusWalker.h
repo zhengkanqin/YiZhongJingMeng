@@ -20,6 +20,9 @@ class ZHIJIANGCAMPUS_API ACampusWalker : public ACharacter
     GENERATED_BODY()
 public:
     ACampusWalker();
+    virtual void BeginPlay() override;
+    virtual void MoveBlockedBy(const FHitResult& Impact) override;
+    virtual void CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult) override;
     UPROPERTY(BlueprintReadOnly,VisibleAnywhere,Category="Campus")
     TObjectPtr<UCameraComponent> Lens;
 
@@ -39,6 +42,9 @@ public:
     void Halt();
     virtual void FellOutOfWorld(const UDamageType& DmgType) override;
 private:
+    bool bRacketMoving=false;
+    UFUNCTION()
+    void TrackRacketMove(float DeltaSeconds,FVector OldLocation,FVector OldVelocity);
     void TryCrossWall(const FVector& Direction);
     void ChangeStance(float HalfHeight);
 };

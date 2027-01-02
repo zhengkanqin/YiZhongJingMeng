@@ -7,7 +7,14 @@ import numpy as np
 
 
 def maps(name):
-    if name not in ('Parker','Oxide','Grip','Glove','Ripstop','Bamboo','Paper','SilkSteel','Talisman'):
+    if name=='SnackLabel':
+        import SnackArt
+        return SnackArt.atlas()
+    if name=='BookPlate':
+        import BookSpirits
+        return BookSpirits.print_atlas()
+    if name not in ('Parker','Oxide','Grip','Glove','Ripstop','Bamboo','Paper','SilkSteel','Talisman',
+                    'BroomCane','BroomStraw','BroomCord'):
         return ()
     rng=np.random.default_rng(1172+sum(ord(c)*(j+1) for j,c in enumerate(name)))
     metal=name in ('Parker','Oxide','SilkSteel')
@@ -47,7 +54,7 @@ def maps(name):
         r=(.172 if satin else .227 if parker else .389)+.027*broad+.04*polish+.027*fine-.066*rub-.137*scar
         w=.87*scar+.083*rub
         strength=.65
-    elif name=='Bamboo':
+    elif name in ('Bamboo','BroomCane','BroomStraw'):
         cut=u*33+.46*noise(10,2)+.43*np.sin(tau*v*2)
         fibers=.65*noise(192,8)+.35*noise(310,6)
         rings=np.sin(tau*cut)
@@ -56,6 +63,12 @@ def maps(name):
         r=.5+.061*broad+.09*fibers
         w=np.maximum(0,fibers-1.2)
         strength=.37
+        if name=='BroomStraw':
+            reed=np.sin(tau*(u*18.+.19*noise(36,2)))
+            h=.18*reed+.22*fibers+.036*fine
+            l=.55+.12*reed+.137*fibers+.06*broad
+            r=.78+.071*fibers+.026*fine
+            strength=.63
     elif name in ('Paper','Talisman'):
         fibers=noise(24,344)+noise(269,23)
         h=.054*fibers+.05*fine+.086*broad

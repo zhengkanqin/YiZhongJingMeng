@@ -47,30 +47,30 @@ void UDreamStorm::Enter(ACampusWalker* Actor)
     auto* World=Pawn->GetWorld();
     for(TActorIterator<ADirectionalLight> It(World);It;++It)
     {
-        It->SetActorRotation(FRotator(-15.6,-156,0));
+        It->SetActorRotation(FRotator(-22.,135.,0));
         auto* Source=It->GetLightComponent();
-        Source->SetIntensity(.162f);
-        Source->SetLightColor(FLinearColor(.29f,.51f,.96f));
+        Source->SetIntensity(.083f);
+        Source->SetLightColor(FLinearColor(.27f,.46f,.68f));
     }
     for(TActorIterator<ASkyLight> It(World);It;++It)
     {
         auto* S=It->GetLightComponent();
-        S->SetIntensity(.86f);
-        S->SetLightColor(FLinearColor(.27f,.48f,.96f));
+        S->SetIntensity(.193f);
+        S->SetLightColor(FLinearColor(.17f,.31f,.49f));
     }
     for(TActorIterator<AExponentialHeightFog> It(World);It;++It)
     {
         auto* Fog=It->GetComponent();
-        Fog->SetFogInscatteringColor(FLinearColor(.013f,.032f,.052f));
-        Fog->SetFogDensity(.071f);Fog->SetStartDistance(352.f);Fog->SetFogMaxOpacity(.965f);
+        Fog->SetFogInscatteringColor(FLinearColor(.008f,.018f,.029f));
+        Fog->SetFogDensity(.083f);Fog->SetStartDistance(380.f);Fog->SetFogMaxOpacity(.965f);
     }
     for(TActorIterator<APostProcessVolume> It(World);It;++It)
     {
         auto& S=It->Settings;
         S.AutoExposureBias=-.15f;S.AutoExposureMinBrightness=-.96f;S.AutoExposureMaxBrightness=-.96f;
-        S.ColorSaturation=FVector4(.82,.856,.94,.774);
-        S.ColorContrast=FVector4(1,1,1,1.08);
-        S.VignetteIntensity=.58f;S.BloomIntensity=.55f;
+        S.ColorSaturation=FVector4(.91,.93,.92,.748);
+        S.ColorContrast=FVector4(1,1,1,1.03);
+        S.VignetteIntensity=.59f;S.BloomIntensity=.32f;
     }
     Watcher=Prop(Pawn,nullptr,TEXT("Watcher"));
     if(Watcher)
@@ -98,13 +98,16 @@ void UDreamStorm::Enter(ACampusWalker* Actor)
     {
         Mist->SetWorldLocationAndRotation(FVector(20197,2898,290),FRotator(0,35,0));
         Mist->SetWorldScale3D(FVector(65,447,277));
-        Horizon=Paint(Mist,FLinearColor(.291f,.535f,.838f),.09f);
+        // Backscatter belongs behind the transparent lenses even though
+        // the curved mesh has a much larger bounding box than the visitor.
+        Mist->SetTranslucentSortPriority(-2);
+        Horizon=Paint(Mist,FLinearColor(.286f,.526f,.686f),.09f);
     }
     Bolt=Prop(Pawn,nullptr,TEXT("Bolt"));
     if(Bolt)
     {
         Bolt->SetWorldLocation(FVector(20519,2792,759));
-        Bolt->SetWorldScale3D(FVector(773));
+        Bolt->SetWorldScale3D(FVector(473,649,773));
         Glare=Paint(Bolt,FLinearColor(.56f,.745f,1.f),0);
         Bolt->SetVisibility(false);
     }
@@ -116,12 +119,13 @@ void UDreamStorm::Enter(ACampusWalker* Actor)
         R->SetWorldLocation(FVector(Far?20111:19969.5,2279.08+(K%2)*558.17,315.5));
         R->SetWorldScale3D(FVector(1,Far?369:218,Far?214:103.));
         Windows.Add(R);
-        auto* Film=Paint(R,FLinearColor(.49f,.716f,1.f),.089f);
+        R->SetTranslucentSortPriority(Far?-1:1);
+        auto* Film=Paint(R,FLinearColor(.426f,.681f,.824f),.089f);
         if(Film)Film->SetScalarParameterValue(TEXT("Age"),float(K));
         Wet.Add(Film);
     }
-    Outside=StormLab::Light(Pawn,FVector(20097,2726,359),FLinearColor(.354f,.619f,1.f),891,34);
-    Inside=StormLab::Light(Pawn,FVector(19918,2798,328),FLinearColor(.393f,.733f,1.f),636,36);
+    Outside=StormLab::Light(Pawn,FVector(20159,2634,386),FLinearColor(.35f,.653f,.872f),764,64);
+    Inside=StormLab::Light(Pawn,FVector(19918,2703,352),FLinearColor(.349f,.588f,.766f),586,49);
     Lamp=StormLab::Light(Pawn,FVector(19615,2904,275),FLinearColor(1.f,.329f,.108f),479,16);
     DeskFill=StormLab::Light(Pawn,FVector(19759,2708,298),FLinearColor(.316f,.578f,.936f),459,25);
     Frame(0);
@@ -157,7 +161,11 @@ void UDreamStorm::Frame(float Dt,float TargetTime)
     const float Pause=Smooth(Appear+.21f,Disappear-.086f,T);
     const float Jolt=Strike(T,Appear,.297f)-Strike(T,Disappear,.257f);
     const float Breathe=FMath::Sin(T*1.741f);
-    const float Approach=Smooth(Appear+.16f,Disappear-.166f,T);
+    // A look, a pause, then a short involuntary movement at the second tap.
+    // All cues derive from sequence time so seeking and replaying agree.
+    const float Lean=Smooth(7.72f,8.66f,T);
+    const float Reach=Smooth(8.94f,9.21f,T);
+    const float Approach=.64f*Lean+.36f*Reach;
     const float Focus=Smooth(5.52f,7.42f,T)+.58f*Smooth(7.36f,9.48f,T)-1.03f*Smooth(Disappear+.19f,After+.44f,T);
     const float Flinch=Strike(T,9.017f,.376f);
     const FVector Start=StartPoint();
@@ -179,40 +187,44 @@ void UDreamStorm::Frame(float Dt,float TargetTime)
     const float F=.279f*Strike(T,3.82f,.466f)+.93f*Strike(T,Appear,.351f)+.226f*Strike(T,7.723f,.413f)+.356f*Strike(T,9.017f,.352f)+.895f*Strike(T,Disappear,.285f);
     FlashAmount=F;
     bVisible=T>=Appear&&T<Disappear;
-    if(Horizon)Horizon->SetScalarParameterValue(TEXT("Strength"),.057f+.155f*F+.015f*Breathe+.014f*Approach);
+    if(Horizon)Horizon->SetScalarParameterValue(TEXT("Strength"),.088f+.32f*F+.005f*Breathe+.015f*Approach);
     if(Watcher&&Head)
     {
         if(Watcher->IsVisible()!=bVisible)Watcher->SetVisibility(bVisible,true);
         if(bVisible)
         {
-            const float Tilt=Smooth(7.811f,8.84f,T);
-            const float Glimpse=Strike(T,7.958f,.29f)+.83f*Flinch;
+            const float Raise=Smooth(7.94f,8.48f,T);
+            const float Tilt=Smooth(8.47f,8.93f,T);
+            const float Settle=Smooth(9.14f,9.39f,T);
+            const float Tap=Strike(T,8.86f,.119f)+Strike(T,9.022f,.093f);
             // Lean from the clasp, not the origin at floor level. The watch and cuffs
             // stay on the sill as the face comes forward and turns toward the viewer.
             const FQuat Rest=FRotator(0,34.,0).Quaternion();
-            const FQuat Body=Rest*FRotator(5.91*Approach+.151*Breathe,-1.83*Approach,-1.28*Approach).Quaternion();
+            const FQuat Body=Rest*FRotator(6.22*Approach+.093*Breathe,-2.15*Approach,-.87*Approach).Quaternion();
             const FVector Sill=FVector(-30.2,-3.48,109.58)*1.104;
             Watcher->SetWorldLocationAndRotation(WindowPoint()+Rest.RotateVector(Sill)-Body.RotateVector(Sill),Body);
-            Head->SetRelativeLocationAndRotation(FVector(-6.81-2.22*Approach-.646*Flinch,-.85+1.23*Tilt,155.76+.28*Breathe-.757*Tilt),
-                FRotator(4.33-10.88*Approach+1.64*Tilt-.91*Flinch,-5.67+9.74*Approach,-7.93+17.47*Tilt+1.215*Flinch));
+            Head->SetRelativeLocationAndRotation(
+                FVector(-7.23-3.05*Approach-.57*Tap,-1.79+.86*Raise-.43*Tilt,153.39+.15*Breathe+1.48*Raise-.53*Reach),
+                FRotator(12.2-14.91*Raise-4.18*Reach+.83*Tap,
+                    -13.74+14.92*Raise+2.33*Tilt-.86*Settle,-9.42+20.16*Tilt+2.14*Tap-.96*Settle));
             for(const auto& M:Figure)
-                M->SetScalarParameterValue(TEXT("Strength"),.526f+F*1.59f+.429f*Glimpse);
-            if(Lenses)Lenses->SetScalarParameterValue(TEXT("Age"),.136f+.753f*Tilt-.369f*Flinch);
+                M->SetScalarParameterValue(TEXT("Strength"),.54f+1.32f*F+.19f*Raise+.086f*Tap);
+            if(Lenses)Lenses->SetScalarParameterValue(TEXT("Age"),.08f+.67f*Raise+.22f*Tilt-.18f*Tap);
             if(Eyes)Eyes->SetScalarParameterValue(TEXT("Age"),T);
         }
     }
     if(Bolt)
     {
-        Bolt->SetVisibility(F>.19f);
-        if(Glare)Glare->SetScalarParameterValue(TEXT("Strength"),3.88f*F);
+        Bolt->SetVisibility(F>.39f);
+        if(Glare)Glare->SetScalarParameterValue(TEXT("Strength"),2.25f*Smooth(.39f,.81f,F));
     }
     for(int I=0;I<Wet.Num();I++) if(Wet[I])
-        Wet[I]->SetScalarParameterValue(TEXT("Strength"),(I>=2?.191f:.26f)*(.20f+1.67f*F));
-    Outside->SetIntensity(85.f+F*825.f);
-    Inside->SetIntensity(29.f+F*135.f+127.f*(1.f-Turn));
+        Wet[I]->SetScalarParameterValue(TEXT("Strength"),(I>=2?.145f:.246f)*(.32f+1.17f*F));
+    Outside->SetIntensity(39.f+F*493.f);
+    Inside->SetIntensity(8.f+F*52.f+131.f*(1.f-Turn));
     const float Flicker=1.f-.583f*Strike(T,2.179f,.127f)-.652f*Strike(T,2.418f,.208f);
-    DeskFill->SetIntensity(((1.f-Turn)*218.f*Flicker+21.f+F*188.f));
-    Lamp->SetIntensity((83.f+11.44f*FMath::Sin(T*1.33f))*(1.f+12.6f*(1.f-Turn))*Flicker);
+    DeskFill->SetIntensity((1.f-Turn)*218.f*Flicker+8.f+F*81.f);
+    Lamp->SetIntensity((74.f+8.32f*FMath::Sin(T*1.33f))*(.53f+14.1f*(1.f-Turn))*Flicker);
 }
 void UDreamStorm::Sound(float* Buffer,int N,float Step)
 {

@@ -52,6 +52,14 @@ private:
     void GearPanel();
     void Scope(float Aim);
     void GearList();
+    void BagGrid();
+    void DemoOverlay();
+    void SceneList();
+    int BagActionAt(float X,float Y) const;
+    struct FBagAction {int Id;FBox2D Bounds;};
+    TArray<FBagAction> BagActions;
+    int HoverCell=INDEX_NONE;
+    float CellEntered=0;
     void GearIcon(int Slot,float X,float Y,float Scale,FLinearColor Color);
     void Walk();
     void InteractKey(float X,float Y);
@@ -60,6 +68,7 @@ private:
     void PlayerArrow(float X,float Y,float Scale);
     void Film();
     void StormOverlay();
+    void BookOverlay();
     void ExamOverlay();
     void PrintExam();
     void PrintCover(const FVector2D& Pointer);

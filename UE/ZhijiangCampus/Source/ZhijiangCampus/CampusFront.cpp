@@ -14,6 +14,8 @@ void ACampusGuide::SetPage(ECampusPage Next)
 {
     using namespace DreamMenu;
     const auto Old=Page;
+    if(bInLakeStudy&&(Next==ECampusPage::Cover||Next==ECampusPage::Film||Next==ECampusPage::Storm))
+        SetLakeStudy(false);
     if(Next!=ECampusPage::Album)bMapMode=false;
     const bool BackToSettings=Old==ECampusPage::Album && bAlbumFromSettings && Next==ECampusPage::Guide;
     bAlbumFromSettings=(Next==ECampusPage::Album && Old==ECampusPage::Guide);
@@ -107,8 +109,9 @@ void ACampusGuide::OpenEntry(int Index)
     Choice=HomeChoice=Index;
     switch(Entries[Index].Route)
     {
-        case ERoute::Tour: Visit(LastStop);break;
+        case ERoute::Tour:Visit(LastStop);break;
         case ERoute::Storm:BeginStorm();break;
+        case ERoute::Demo:BeginBooks();break;
         case ERoute::Reserved:OpenDialog(EDialog::ComingSoon);break;
         case ERoute::Options:SetPage(ECampusPage::Guide);break;
     }
@@ -203,7 +206,7 @@ void ACampusGuide::Activate(int Action)
     {
         case 0:OpenEntry(0);break;
         case 1:bMapMode=Page==ECampusPage::Walk;SetPage(ECampusPage::Album);break;
-        case 2:if(Page==ECampusPage::Cover)HomeChoice=Count-1;
+        case 2:if(Page==ECampusPage::Cover)HomeChoice=int(EEntry::Settings);
                SetPage(ECampusPage::Guide);break;
         case 3:OpenDialog(EDialog::Quit);break;
         case 5:case 6:SetAlbumPage(PageNumber+(Action==5?-1:1));break;
@@ -217,7 +220,10 @@ void ACampusGuide::Activate(int Action)
         }
         case 12:Visit(0);break;
         case 14:bShowMine=!bShowMine;LoadCards();break;
-        case 15:HomeChoice=0;SetPage(ECampusPage::Cover);break;
+        case 15:
+            if(bDemo)EndBooks();
+            else {HomeChoice=0;SetPage(ECampusPage::Cover);}
+            break;
         case 16:BeginFilm();break;
         default:if(Action>=20&&Action<20+CampusPlaces::Count)Visit(Action-20);break;
     }

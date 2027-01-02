@@ -206,7 +206,79 @@ def hands():
     import GloveRig
     GloveRig.build(sys.modules[__name__])
 
+def rook():
+    """S-2: the frame, hinged pair and individual red shells move independently."""
+    from WeaponDetail import guard
+    start('Rook')
+    steel='56636a';wood='743e28';gold='ddb06c'
+    # A flared walnut grip fits the same gloved palm and trigger as the K-17.
+    box((-.612,0,-6.663),(10.41,3.08,4.126),wood,'Bamboo',.384,angle(0,78))
+    box((-1.633,0,-11.26),(5.02,3.51,1.37),'45281e','Bamboo',.25,angle(0,-4))
+    box((-1.7,0,-11.9),(5.12,3.58,.28),brass,'SilkSteel',.082,angle(0,-4))
+    box((-.85,0,-1.63),(6.71,3.61,1.74),ash,'Parker',.33)
+    box((-.79,0,.31),(5.84,5.44,2.96),steel,'SilkSteel',.46)
+    box((3.67,0,-1.57),(8.32,4.79,1.22),ash,'Parker',.3)
+    guard(sys.modules[__name__],0)
+    for side in (-1,1):
+        box((-.7,side*1.584,-6.42),(8.57,.32,3.25),'935738','Bamboo',.132,angle(0,77))
+        for k in range(9):
+            box((.12-.139*k,side*1.76,-4.2-.535*k),(2.75,.06,.128),'40291d','Grip',.025,angle(0,-8))
+        for j in range(2):button(.09-1.43*j,side*1.72,-3.31-6.54*j,Y*side,.25,brass)
+        # Slim relief lines, brass hinge discs and paired scalloped ears.
+        y=side*2.735
+        box((-.91,y,.36),(4.04,.096,1.41),deep,'Oxide',.046)
+        for z in (-.31,1.02):box((-.91,y*1.022,z),(4.01,.055,.071),gold,'SilkSteel',.021)
+        emboss((-1.66 if side==-1 else -.38,y*1.022,.13),'S-2',.255,gold,'Print',side)
+        tube((7.,side*2.11,-1.07),(7.,side*2.62,-1.07),.85,steel,'SilkSteel',28)
+        ring((7.,side*2.628,-1.07),.645,.07,brass,'Parker',angle(90))
+        button(7.,side*2.63,-1.07,Y*side,.42,ti)
+        segment((-3.69,side*1.6,.59),(-5.01,side*1.6,1.47),.56,.56,tin,'SilkSteel',.084)
+        for k in range(4):
+            box((-5.12+.124*k,side*1.6,1.66-.082*k),(.08,.67,.23),brass,'Parker',.03,angle(0,-34))
+        box((-2.39,side*.897,2.072),(1.03,.853,.976),black,'Oxide',.104)
+        tube((-2.9,side*.798,2.503),(-2.95,side*.798,2.503),.1,'e7bf75','Glow',14)
+        for k in range(3):box((-2.918,side*(.68+k*.193),2.04),(.052,.078,.256),ti,'SilkSteel',.014)
+    box((-3.723,0,.314),(.18,2.19,1.845),ash,'Oxide',.075)
+    for k in range(5):box((-3.833,0,-.2+k*.26),(.071,1.56,.127),brass,'Parker',.032)
+
+    start('RookSlide')
+    for side in (-1,1):
+        y=side*1.355
+        # Leave both ends hollow. The inner walls and shaded recess remain
+        # visible when the player breaks the barrels open to reload.
+        tube((2.14,y,.48),(25.13,y,.48),1.303,ash,'Parker',36,r2=1.143,cap=False)
+        tube((2.11,y,.48),(8.19,y,.48),1.341,tin,'SilkSteel',36,cap=False)
+        for x,rad,thick,col in [(2.11,1.142,.186,ti),(7.98,1.33,.056,brass),
+                                (8.28,1.292,.041,ti),(24.54,1.137,.062,brass),(25.12,1.046,.109,ti)]:
+            ring((x,y,.48),rad,thick,col,'SilkSteel',n=36,s=9)
+        t=np.arange(32)*TAU/32
+        wall=np.column_stack((np.zeros(32),np.cos(t),np.sin(t)))
+        for x,end,r in [(2.1,8.36,1.017),(8.35,25.11,.967)]:
+            rows=[vec((p,y,.48))+wall*r for p in (x,end)]
+            surface('Oxide','141819',np.concatenate(rows),grid(32,2,True),np.tile(-wall,(2,1)))
+        tube((8.34,y,.48),(8.39,y,.48),1.042,'090d0e','Oxide',32)
+        for k in range(6):
+            tube((3.54+k*.49,y+side*1.262,.737),(3.694+k*.49,y+side*1.191,1.075),.065,black,'Oxide',8)
+    box((14.2,0,-1.241),(11.92,4.34,1.814),wood,'Bamboo',.45)
+    for j in range(10):
+        box((9.53+j*.98,0,-1.449),(.32,4.439,1.578),'502b1e','Bamboo',.154)
+    box((13.87,0,1.424),(22.34,1.026,.839),black,'Parker',.095)
+    for k in range(19):box((3.37+k*1.103,0,1.858),(.32,.976,.062),steel,'Oxide',.029)
+    box((23.72,0,2.084),(1.14,.459,.601),black,'Parker',.084)
+    oval((23.15,0,2.51),(.201,.15,.148),'ff632c','Glow',18,10)
+
+    start('RookMag')
+    tube((-.96,0,0),(2.51,0,0),.894,'ad2720','Grip',32,lip=.066)
+    tube((-2.47,0,0),(-.84,0,0),.921,brass,'SilkSteel',32,lip=.047)
+    tube((-2.57,0,0),(-2.35,0,0),1.02,gold,'Parker',32,lip=.04)
+    ring((-2.57,0,0),.621,.046,'745026','Parker')
+    tube((-2.613,0,0),(-2.567,0,0),.303,ti,'SilkSteel',24)
+    for x in (.47,.63,2.36):ring((x,0,0),.89,.022,'e88f54','Print')
+
 def pistol(id):
+    if id==1:
+        rook()
+        return
     compact=id==0
     top='34465b' if compact else 'c5c9cf'
     bottom='2c3032' if compact else '4b3b2a'
@@ -471,6 +543,8 @@ def charms():
     Talismans.build(sys.modules[__name__])
     import PocketTorch
     PocketTorch.build(sys.modules[__name__])
+    import Snacks
+    Snacks.build(sys.modules[__name__])
 
 def melee():
     import CloseProps
@@ -535,59 +609,7 @@ def mats():
     cloth='''float2 F=abs(frac(float2(Coord.x+Coord.y*.52,Coord.y-Coord.x*.54)*27.)-.5)*2.;
         float thread=saturate(.37+.42*F.x+.37*F.y);'''
     ink=speck+'''return Paint.rgb*(.83+.24*grain+.07*sin(Coord.y*311.))*DyeColor;'''
-    rain=r'''
-    float2 uv=Coord+float2(.0761*Phase,.137*Phase);
-    float sum=0;
-    [unroll] for(int j=0; j<3; ++j) {
-      float scale=1.+.73*j;
-      float2 P=float2((uv.x-uv.y*.057)*98.,uv.y*5.6)*scale;
-      float x=floor(P.x);
-      float r=frac(sin(x*31.321+j*9.389)*1876.321);
-      P.y-=ClockNow*(8.+r*5.)*scale;
-      float k=frac(sin(x*9.1+floor(P.y)*13.2)*627.224);
-      float2 s=frac(P)-.5;
-      sum+=smoothstep(.082,.0,abs(s.x-r*.65+.32))*smoothstep(.32,.0,abs(s.y))*(.26+.74*k)*step(.38,k);
-    }
-    float2 c=uv*float2(134.,66.);
-    float2 idx=floor(c);
-    float id=frac(sin(dot(idx,float2(13.2,75.85)))*1947.241);
-    float2 u=frac(c)-.5+float2(.13*sin(id*31.),.18*cos(id*51.));
-    float travel=frac(ClockNow*(.09+.112*id)+id*4.);
-    u.y-=travel*.53-.17;
-    float R=length(u*float2(1.,.76));
-    float beads=step(.727,id)*smoothstep(.167,.03,R)*(.48+u.y*3.)*sin(travel*3.1415);
-    float2 edge=abs(Coord-.5)*2.;
-    float pane=1.-smoothstep(.96,1.,max(edge.x,edge.y));
-    float clear=.47+.53*smoothstep(0.,.355,length((Coord-float2(.403,.618))*float2(1.,.66)));
-    // Reflected droplets and much thinner, uneven rivulets cling to the near pane.
-    float2 r=uv*float2(47.,11.);
-    float seed=frac(sin(dot(floor(r),float2(16.12,39.735)))*4678.26);
-    float flow=frac(ClockNow*(.132+.15*seed)+2.24*seed);
-    float dy=frac(r.y)-flow*.74-.056;
-    float dx=frac(r.x)-.12-.76*seed+.016*sin(r.y*16.+seed);
-    float body=length(float2(dx,dy*2.247));
-    float rim=smoothstep(.048,.018,abs(body-.066))*(.48-dx*4.);
-    float trail=smoothstep(.026,.001,abs(dx))*.54*smoothstep(-.665,-.09,dy)*step(dy,-.023);
-    float stream=(rim+trail)*step(.731,seed)*sin(flow*3.1415)*step(Phase,1.5);
-    return min(1.,sum*.384+beads*.739+stream*.76)*clear*pane;
-    '''
-    # Backlit 3D silhouette. Calculate the edge from actual geometry, never a projected photo.
-    shadow=r"""
-        float3 n=normalize(VNDir);
-        float3 v=normalize(EyeDir);
-        float edge=pow(saturate(1.-abs(dot(n,v))),2.31);
-        float key=saturate(dot(n,normalize(float3(.03,-.88,.87))));
-        float rim=pow(saturate(1.-abs(dot(n,v))),1.31)*(.27+.73*key);
-        float glint=pow(saturate(dot(reflect(-v,n),normalize(float3(-.12,-.46,.92)))),13.);
-        float3 ice=float3(.43,.78,1.);
-    """
-    mist=r"""
-        float2 p=Coord;
-        float a=saturate(1.-dot(p,p));
-        float f=.67+.22*sin(p.x*13.+p.y*2.2+ClockNow*.23+sin(p.y*5.))+.115*cos(p.x*27.-p.y*4.1+ClockNow*.12);
-        float haze=a*a*(.57+f*f*.4);
-        return DyeColor*haze*PowerVal;
-    """
+    import StormMaterials, Broom
     return {
         'Glove':(0,'return Paint.rgb*float3(.86,.88,.85)*(.31+1.12*Grain.r);','return .018;','return Grain.g;',None,None),
         'Ripstop':(0,'return Paint.rgb*(.24+1.32*Grain.r);',None,'return .21+.83*Grain.g;',None,None),
@@ -614,52 +636,8 @@ def mats():
             float edge=pow(1.-saturate(abs(dot(n,v))),2.);
             return lerp(Paint.rgb*.25,float3(.17,.37,.52),sky)+edge*float3(.26,.14,.31);''',
             'return .074+.42*pow(1.-saturate(abs(dot(normalize(VNDir),normalize(EyeDir)))),2.);'),
-        'WatcherEye':(1,None,None,None,shadow+"""
-            // Corneal moisture and the catchlight remain fixed as the iris
-            // darts, then makes a small correction during the head tilt.
-            float2 gaze=lerp(float2(-.47,.19),float2(.079,-.101),smoothstep(7.67,7.789,Phase));
-            gaze+=float2(-.147,.084)*smoothstep(8.387,8.471,Phase);
-            float2 uv=Coord-gaze;
-            float r=length(uv);
-            float pupil=.244-.064*smoothstep(.55,1.39,PowerVal);
-            float radial=sin(27.*atan2(uv.y,uv.x+.00001)+r*8.);
-            float iris=smoothstep(pupil-.047,pupil+.048,r)*(1.-smoothstep(.46,.58,r));
-            float sclera=smoothstep(.58,.72,r)*(1.-smoothstep(.67,1.71,abs(Coord.x)));
-            float shade=1.-.8*smoothstep(.14,.68,Coord.y);
-            float2 q=Coord-float2(-.203,.124);
-            float spark=.183*exp(-dot(q,q)*57.)+.049*glint;
-            return (ice*((.0007+.019*sclera+.037*iris*(.93+.17*radial))*shade+spark)
-                +float3(.041,.033,.016)*iris)*PowerVal;
-        """,None),
-        'Umbra':(1,None,None,None,shadow+"""
-            float form=.018+.068*key+.052*rim;
-            float bounce=saturate(dot(n,normalize(float3(-.57,.61,-.37))));
-            float3 albedo=lerp(Paint.rgb*Paint.rgb,Paint.rgb,.16);
-            return (albedo*(float3(.63,.79,.94)*form+float3(.019,.013,.009)*bounce)
-                +ice*(.013*rim+.0048*glint))*PowerVal;
-        """,None),
-        'UmbralCloth':(1,None,None,None,shadow+"""
-            float accent=saturate(abs(Paint.r-Paint.b)*2.);
-            float fold=.91+.09*sin(Coord.y*11.+sin(Coord.x*17.));
-            return (Paint.rgb*(.006+.031*key+.021*edge)*float3(.85,.93,1.09)*(1.+accent*.85)*fold
-                +ice*(rim*.024+.0043*glint))*PowerVal;
-        """,None),
-        'WetHair':(1,None,None,None,shadow+"""
-            float sheen=.67+.33*pow(saturate(.5+.5*sin(Coord.x*9.+Coord.y*3.)),3.);
-            float wet=pow(saturate(dot(reflect(-v,n),normalize(float3(-.59,-.13,.84)))),35.);
-            return ice*((.003+.019*key)*Paint.r+rim*.021*sheen+
-                (.094*glint+.18*wet)*Paint.r*sheen)*PowerVal;
-        """,None),
-        'Spectacles':(1,None,None,None,shadow+"""
-            return (Paint.rgb*(.021+key*.097)+ice*(.026*rim+.203*glint+.024*key))*PowerVal;
-        """,None),
-        'GlassLens':(3,None,None,None,shadow+"""
-            float band=dot(n,normalize(float3(.68,-.56,.48)))+.49-.48*Phase;
-            float p=band+.041;
-            return ice*(.004+.268*exp(-band*band*254.)+.129*exp(-p*p*2091.)+.05*edge)*PowerVal;
-        """,'return .28;'),
-        'NightMist':(5,None,None,None,mist,'return .93;'),
-        'RainFilm':(5,None,None,None,'return DyeColor*PowerVal;',rain)
+        **StormMaterials.shaders(),
+        **Broom.shaders()
     }
 def export(argv=None):
     opt=argparse.ArgumentParser()
@@ -670,11 +648,20 @@ def export(argv=None):
     for i in range(2):pistol(i);rifle(i);orb(i);WeaponDetail.trigger(sys.modules[__name__],bool(i))
     hands()
     charms();melee();extras();watcher()
-    import PropEffects
+    import PropEffects, BookSpirits, BookArchive, Snacks
+    BookSpirits.build(sys.modules[__name__])
+    BookArchive.build(sys.modules[__name__])
     materials=mats()
+    materials.update(Snacks.shaders())
+    materials.update(BookSpirits.shaders())
+    materials.update(BookArchive.shaders())
     materials.update(PropEffects.shaders())
-    keys=list(materials)
     selected=args.only.split(',') if args.only else list(models)
+    if args.only:
+        # The importer rebuilds every supplied material. Scope these to the requested meshes too.
+        used={key for name in selected for key in models[name]}
+        materials={key:value for key,value in materials.items() if key in used}
+    keys=list(materials)
     import PropShade
     PropShade.bake(models,selected)
     with (out/'DreamProps.bin').open('wb') as f:

@@ -81,7 +81,7 @@ void ACampusGuide::ChangeQuality(int Index)
     Levels.FoliageQuality=3;
     // TSR history at 200% allocates 4x the history pixels. The upper preset keeps it.
     Levels.AntiAliasingQuality=bReference?3:Quality+1;
-    // Keep reflections on the lake (.22 roughness). Matte surfaces and moving
+    // Keep reflections on the lake. Matte surfaces and moving
     // foliage use the much cheaper indirect specular path in the balanced preset.
     const bool Balanced=Quality==1&&!bReference;
     if(Balanced)Levels.ReflectionQuality=2;
@@ -90,7 +90,8 @@ void ACampusGuide::ChangeQuality(int Index)
     {
         // Keep the main canopy and its shadow intact at every preset. Only the
         // fine leaf layer and grass tips fade as their screen coverage drops.
-        static constexpr int LeafRange[]={6150,7850,9600};
+        // The opposite shore of Wisdom Lake is almost 90 m from the footpath.
+        static constexpr int LeafRange[]={7000,11700,14600};
         static constexpr int LawnRange[]={1370,1900,2350};
         for(TActorIterator<AActor> It(GetWorld());It;++It)
         {

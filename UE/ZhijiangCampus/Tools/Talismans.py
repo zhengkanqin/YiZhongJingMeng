@@ -4,7 +4,7 @@ import random
 import numpy as np
 from PropSurface import strip,cord,sweep,smooth_path,unit
 
-# Brush runs (x, y, pressure) on a 10 by 10 grid. Seal forms of 御/疾/跃/穿/隐.
+# Brush runs (x, y, pressure) on a 10 by 10 grid. Seal forms of 御/疾/跃/穿/隐/夜/元.
 GLYPHS=(
     [[(2.61,.3,1.05),(1.7,1.39,.98),(.03,2.59,.08)],
      [(2.72,2.51,1.3),(1.81,3.92,.7),(-.14,5.96,.19)],
@@ -47,19 +47,34 @@ GLYPHS=(
      [(4.29,4.64,.59),(8.82,4.18,.46)],
      [(3.59,7.01,.12),(2.53,8.68,.98)],
      [(4.44,6.96,.51),(5.14,8.85,.86),(8.2,9.07,1.21),(8.16,7.67,.03)],
-     [(5.9,6.44,.23),(6.99,7.44,1.07)],[(8.62,6.5,.17),(10,7.97,1.09)]]
+     [(5.9,6.44,.23),(6.99,7.44,1.07)],[(8.62,6.5,.17),(10,7.97,1.09)]],
+    [[(4.33,-.04,.35),(5.28,1.27,1.36)],
+     [(.36,2.63,.56),(5.1,2.05,.76),(9.68,1.68,1.02)],
+     [(3.47,2.96,1.11),(2.34,4.57,.77),(-.04,6.39,.074)],
+     [(2.23,4.61,.63),(2.27,7.34,1.01),(2.08,10.02,.18)],
+     [(6.27,2.69,1.03),(5.24,4.42,.83),(3.36,6.13,.04)],
+     [(5.53,4.25,.42),(8.92,3.57,1.12),(7.04,6.97,.91),(3.23,9.77,.04)],
+     [(6.23,4.92,.31),(6.92,5.61,.99)],
+     [(4.86,5.49,.23),(6.98,7.94,.88),(9.39,9.12,1.23),(10.25,9.16,.04)]],
+    [[(1.84,1.34,.33),(4.81,1.04,.93),(7.8,.67,1.26),(8.39,.81,.14)],
+     [(.16,4.25,.41),(4.62,3.67,.79),(9.04,3.24,1.32),(9.91,3.56,.09)],
+     [(3.87,3.87,.72),(3.44,6.34,1.19),(2.26,8.13,.87),(.36,9.63,.063)],
+     [(6.18,3.62,.73),(5.99,6.16,.87),(5.97,8.61,1.18),(7.5,8.99,.95),
+      (9.55,8.61,1.29),(9.03,6.46,.05)]]
 )
 
 def build(g):
-    for idx,name in enumerate(('Ward','Swift','Vault','Veil','Cloak')):
+    for idx,name in enumerate(('Ward','Swift','Vault','Veil','Cloak','NightSight','EnergyCharm')):
         rng=random.Random(37282+idx)
         g.start(name)
-        glint=('62ede4','ffbc54','b8f76e','db9aff','71ffcf')[idx]
-        jade=('19716e','ae5224','3e6541','503364','167466')[idx]
-        ink=('47241c','692118','422519','421f26','112b36')[idx]
+        night=name=='NightSight'
+        glint=('62ede4','ffbc54','b8f76e','db9aff','71ffcf','a6e6ff','f6af46')[idx]
+        jade=('19716e','ae5224','3e6541','503364','167466','334887','aa4220')[idx]
+        ink=('47241c','692118','422519','421f26','112b36','101636','7b250d')[idx]
         vermilion='952816' if name!='Cloak' else '285952'
         foil='d09949' if name!='Cloak' else 'c2dacc'
-        base=('efcd80','efb958','decf85','ebcb96','afdccc')[idx]
+        if night:vermilion,foil='273e76','e3f3ff'
+        base=('efcd80','efb958','decf85','ebcb96','afdccc','acc9f4','ffdfa1')[idx]
         # A pinched lower corner, two fold lines and a loose rolled top edge.
         def pos(y,z,h=0.):
             a=.19*sin(z*.62)+.028*y*y+.005*z*y-.201*cos(y*.78)*sin(z*.35)
@@ -116,6 +131,11 @@ def build(g):
             run([(r*cos(a),6.47+r*sin(a)) for r in (2.57,2.41)],'9e431e',.027,.056)
         circ(0,6.47,2.54,.018,glint,'Glow',.063,.21,.98)
         circ(0,6.47,2.54,.012,glint,'Glow',.063,3.6,4.95)
+        if name=='EnergyCharm':
+            for i in range(24):
+                t=i*tau/24
+                run([(r*cos(t),6.47+r*sin(t),p) for r,p in ((2.05,.04),(2.23,.93),(2.32,.08))],
+                    glint if i%3==0 else foil,.064,.071,'Glow' if i%3==0 else 'Parker')
         # Talismans have three sweeping upper hooks and a fading lower zigzag.
         for j in range(3):
             z=13.52-j*.681
@@ -136,6 +156,14 @@ def build(g):
         run([(sy+a,sz+b) for a,b in [(-.64,-.66),(-.67,.63),(.67,.68),(.63,-.66),(-.64,-.66)]],width=.08)
         for s in (-1,1):
             run([(sy+s*.42,sz+.41),(sy+s*.16,sz+.41),(sy+s*.16,sz-.43),(sy+s*.42,sz-.43),(sy+s*.42,sz+.11)],width=.075)
+        if night:
+            # Repeat the moon pupil of the inventory icon in silver and luminous ink.
+            for s in (-1,1):
+                run([(.47,.62,.35),(1.54,.62+s*.67,1.16),(2.55,.62,.35)],ink,.089,.064,smooth=12)
+            run([(1.47,1.07,.08),(1.22,.61,.91),(1.56,.32,1.52),(1.94,.58,.04)],
+                glint,.109,.071,'Glow',9)
+            for y,z in [(1.94,1.52),(1.37,-.53),(.71,1.24)]:
+                circ(y,z,.064,.037,foil,'Parker')
         for i in range(58):
             y,z=rng.uniform(-3.1,3.1),rng.uniform(-3.22,13.91)
             run([(y,z),(y+.026,z+rng.uniform(.02,.094))],rng.choice([foil,'bd7e31','bd6329']),rng.uniform(.009,.033),.057)
@@ -148,15 +176,17 @@ def build(g):
             knots=[hole,(-.53,.26*s,14.78),(-.24,.28*s,15.18),(-.27,-.36*s,15.52),
                    (-.35,-.83,15.53),(-.47,-2.54+.08*s,15.03),(-.54,-3.48+.06*s,14.27),
                    (-.57,-3.84+.045*s,13.13)]
-            cord(g,knots,.082,'a72112' if s==1 else '652012','Cloth',9,6)
+            strands=('2b3872','5874ae') if night else ('652012','a72112')
+            cord(g,knots,.082,strands[s==1],'Cloth',9,6)
         g.oval((-.57,-3.84,13.15),(.31,.34,.412),jade,'SilkSteel')
         g.ring((-.58,-3.84,13.14),.336,.048,'e4b766','Parker',g.rot(g.Y,90))
         g.oval((-.59,-3.95,12.61),(.17,.161,.18),glint,'Glow')
+        silk=['213357','414681','4f68a2','8fb2ce'] if night else ['9d2116','6e2015','96271c','c15322']
         for j in range(13):
             r=rng.uniform(-.29,.24)
             sweep(g,[(-.57,-3.92,12.56,.042,.047),(-.67,-3.91+r,12.09,.066,.071),
                      (-.87+r,-4.02+1.21*r,11.52,.065,.064),
                      (-.83+r,-4.21+1.46*r,10.12+rng.uniform(-.319,.22),.016,.025)],
-                     rng.choice(['9d2116','6e2015','96271c','c15322']),'Cloth',6,3)
+                     rng.choice(silk),'Cloth',6,3)
         g.tube((-.55,-3.92,12.43),(-.63,-3.94,12.22),.225,foil,'Parker',16,lip=.032)
 

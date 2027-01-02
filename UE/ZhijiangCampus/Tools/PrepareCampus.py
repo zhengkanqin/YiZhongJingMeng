@@ -6,6 +6,7 @@ from pathlib import Path
 import collections,io,json,math,os,struct,sys
 import numpy as np
 from PIL import Image
+import WisdomLake
 here=Path(__file__).resolve()
 root=Path(os.environ.get('campus_root',here.parents[3]))
 work=root/'资源'/'work'
@@ -35,6 +36,8 @@ images={a['name']:bytes(view(a['bufferView'])) for a in data['images']}
 normals={'marble':1.,'grain':.55,'tile':1.45,'roof':1.8,'pave':2.15,'wood':.95,'vein':1.4,'grass':1.65,'terrazzo':.62,'asphalt':1.25,'lake':2.0,'slab':1.2,'leaf':.7}
 def encode_maps(key):
     if not key:return b''
+    if key=='lake':
+        return b''.join(rgba(m) for m in WisdomLake.water_maps())
     im=Image.open(io.BytesIO(images[key])).convert('RGB')
     if not key.startswith('print_'):
         sz=1024 if im.width<=1024 else 2048
@@ -45,10 +48,6 @@ def encode_maps(key):
         lum=px.astype('f').mean(2)/255
         grad=lambda axis: (np.roll(lum,1,axis)-np.roll(lum,-1,axis))*normals[key]
         nx,ny=grad(1),grad(0)
-        if key=='lake':
-            y,x=np.mgrid[:im.height,:im.width]/im.width*math.tau
-            nx+=.062*np.sin(x*17+y*4+np.cos(9*y)*2.1)
-            ny+=.076*np.sin(y*47+x*6+np.cos(4*x)*4.5)
         n=np.stack([nx,ny,np.ones_like(nx)],2)
         b+=rgba(np.clip(np.round(127.5+127.5*n/np.linalg.norm(n,axis=2,keepdims=True)),0,255).astype('uint8'))
     return b
@@ -75,14 +74,16 @@ assert 'leaf' in matkeys
 from Canopy import canopy,bark,whitewash
 import Lawn
 images['grass']=Lawn.texture()
+import ClassroomPrint
+images['print_notes']=ClassroomPrint.texture()
 import Dressing
 matkeys.extend(['Spray','Board','FlagCloth','Linen','Bark','DiningTile','Lanterns','EveningGlass','OutsideBulbs','GrassTips'])
+matkeys.extend(['LakeDepth','LakeLight','LakeFish'])
 def tint(m):
     n=m['name'];p=m['pbrMetallicRoughness']
     c=np.array(p['baseColorFactor'][:3],'f')
     if n.startswith('leaf'):c=np.minimum(c*np.array([1.27,1.29,1.14]),.94)
     if n in ('glass','t_gl1','t_gl2','t_gl3','a_glass','d_glass','d_glass2','d_glass3'): c=c*np.array([.93,.99,1.12])
-    if n=='lake':c=np.array([.041,.235,.285])
     return np.clip(c,.0039,1)
 def vec(v):return np.asarray(v,dtype='<f4')
 class Writer:
@@ -152,7 +153,7 @@ def chunk(name,title,sec,places,phys,vis):
         dst.i(len(verts));dst.i(len(ix));dst.f(verts);dst.indices(ix);nt+=len(ix)
     info.append(dict(key=name,title=title,triangles=nt,sections=len(sections),instances=len(places),collision=phys))
 revision=Rev.Remodel(data,matid,tint,byid)
-dst.i(len(labels)+9+revision.extras+Lawn.EXTRAS)
+dst.i(len(labels)+9+revision.extras+Lawn.EXTRAS+2)
 Planting.place_lamps(byid[58])
 groves=[]
 crown_groups=collections.defaultdict(list)
@@ -163,12 +164,23 @@ for mi,mesh in enumerate(data['meshes']):
     for p in ([] if labels[mi] in revision.replace else mesh['primitives']):
         m=data['materials'][p['material']];k=matid(m);at=p['attributes']
         vv=ue(attr(at['POSITION']));no=ue(attr(at['NORMAL']));faces=attr(p['indices']).reshape(-1,3)
-        if mi==63 and m['name']=='wave':continue
+        if mi==63:
+            if m['name'] in ('wave','rubble','cliff','lake'):continue
+            if m['name']=='sidewalk':
+                k='pave'
+                uv=vv[:,[1,0]]/4.2
+                color=np.array([.59,.56,.49])
         if mi==2 and m['name'] not in ('ink','screen','red','pave'):continue
         uv=attr(at['TEXCOORD_0']) if 'TEXCOORD_0' in at else vv[:,[0,2]]*.38
         color=tint(m)
         ident=labels[mi]
         vv,no,faces,color=Rev.shared_edits(ident,m['name'],vv,no,faces,color)
+        if ident in ('Ying_Walk','Hui_Walk') and m['name']=='t_rim':
+            floor=no[faces[:,0],2]>.99
+            if floor.any():
+                sec['terrazzo'].append((vv,no,vv[:,[1,0]]*[.33,-.33],Rev.linear('c6c5be'),faces[floor]))
+                faces=faces[~floor]
+                if not len(faces):continue
         if ident=='Stone' and m['name']=='云纹白石':
             uv=np.stack([vv[:,2]/3.1+(vv[:,0]-29.)*.117, vv[:,1]/7.26],1)
         # Build one rotating three-bladed fan, centred on the original spindle.
@@ -224,6 +236,10 @@ for mi,mesh in enumerate(data['meshes']):
     phys=0 if mi in [3,10,19,29,43,61,62,70,71] else (2 if 53<=mi<=57 else 1)
     vis=4 if mi in [61,62] else (1 if 53<=mi<=57 else (3 if '首层教室' in name else 0))
     sec,placements,phys,vis=revision.finish(labels[mi],sec,byid[mi],phys,vis)
+    if labels[mi]=='Lake':
+        WisdomLake.bank(sec)
+        sec['lake']=WisdomLake.surface()
+        name='智慧湖 · 湖岸'
     if 53<=mi<=57:
         groves.append((sec,placements))
         continue
@@ -235,6 +251,7 @@ chunk('Quilts','宿舍 · 床品与折被',*revision.finish('Quilts',Dressing.sl
 chunk('MealService','食堂 · 取餐台与餐具',Dressing.dining(),[{}],0,3)
 chunk('PathLeaves','庭院 · 石径零落叶',Dressing.courtyard(),[{}],0,0)
 revision.append(chunk)
+WisdomLake.append(chunk)
 planting.settle(groves,[crown_groups[i] for i in range(53,58)],out)
 for j,(sec,places) in enumerate(groves):
     chunk('Grove'+str(j),'林荫 · 行道树 '+str(j+1),sec,places,2,1)

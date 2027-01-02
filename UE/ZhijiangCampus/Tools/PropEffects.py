@@ -168,11 +168,13 @@ def shaders():
             float f=pow(max(.01,abs(sin(Coord.y*.43-ClockNow*1.9))),4.);
             return Paint.rgb*DyeColor*PowerVal*(.31+.87*f);
             """,'return .65;'),
-        'Vapour':(3,None,None,None,"""
-            float3 n=normalize(VNDir);
-            float light=.52+.34*n.z+.085*sin(n.x*7.+n.z*4.+ClockNow+Phase);
-            return DyeColor*max(.22,light);
-            ""","""
+        # The smoke grenade, broom and muzzle all use non-emitting pigment.
+        # Only the first hot fragments of a pulse exceed unit radiance.
+        'Vapour':(2,"""
+            float3 p=normalize(VNDir)*6.1;
+            float w=.97+.09*sin(p.z+Phase+sin(p.x*1.2+ClockNow*.56));
+            return saturate(DyeColor*w);
+            """,None,'return 1.;','return max(0.,DyeColor-1.);',"""
             float3 q=normalize(VNDir);
             float edge=abs(dot(q,normalize(EyeDir)));
             float a=ClockNow*.653+Phase;

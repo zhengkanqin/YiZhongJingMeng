@@ -20,7 +20,7 @@ $dir=Join-Path $root ".review-build\Campus\Capture\Manual-$stamp"
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
 if($Stages){$stopList=$Stages}
 elseif($Quick){$stopList=500,501,503,511,513,514,520,521,531,550,554,559,566,570,574,593,603,623,626,645,650,654,655,663,675,687,690,695,699,700,701,702,703,704,705,706,707,708,709,710}
-else{$stopList=(500..514)+(520..532)+(550..558)+(560..569)+@(559)+(570..599)+(600..766)}
+else{$stopList=(400..469)+(480..487)+(276..281)+(500..514)+(520..532)+(550..558)+(560..569)+@(559)+(570..599)+(600..776)+(800..923)}
 $stops=$stopList -join '+'
 $frames=68
 $opts=@('-NoCrashReportClient','-NoSplash','-noanalytics','-NoTrace','-NoSaveConfig','-unattended','-nozenautolaunch','-windowed','-RenderOffscreen')
@@ -31,7 +31,12 @@ $opts+=if($Low){@('-d3d11','-CampusQuality=0')}else{@('-d3d12','-CampusQuality=1
 $opts+=@('-NoVSync','-NoStartUpMovies','-CampusTour',"-CampusCapture=$dir","-CampusHome=$dir\TestHome","-UserDir=$dir\User","-CampusFrames=$frames","-CampusStops=$stops")
 if(!$Images){$opts+='-CampusNoImages'}
 if($NoSound){$opts+='-NoSound'}
-$p=Start-Process -FilePath $app -WorkingDirectory (Split-Path $app) -ArgumentList $opts -WindowStyle Hidden -PassThru -Wait
+$local=@{}
+foreach($k in 'USERPROFILE','APPDATA','LOCALAPPDATA','TEMP','CUDA_CACHE_PATH'){
+    $local[$k]=(New-Item -ItemType Directory -Path (Join-Path $dir $k)).FullName
+}
+$local['TMP']=$local['TEMP']
+$p=Start-Process -FilePath $app -WorkingDirectory (Split-Path $app) -ArgumentList $opts -WindowStyle Hidden -Environment $local -PassThru -Wait
 if($p.ExitCode -ne 0){throw "游戏退出码为 $($p.ExitCode)"}
 $lines=Get-Content -LiteralPath (Join-Path $dir 'check.txt')
 $ok=@($lines | Where-Object {$_ -match '^\d+ OK'}).Count

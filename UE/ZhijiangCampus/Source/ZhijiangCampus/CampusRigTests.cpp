@@ -98,7 +98,8 @@ bool ACampusGuide::RigAudit(int Stage) const
             &&G->Ammo[I]==(P<.733f?0:Item(I).Capacity);
     }
     if(Stage<650)return G->InspectTime()>0&&(!Gun(I)||G->ContactOK());
-    if(Stage<654)return G->Shots==1&&G->Ammo[I]==Item(I).Capacity-1&&G->CountFX(FDreamDebris::Casing)>0;
+    if(Stage<654)return G->Shots==1&&G->Ammo[I]==Item(I).Capacity-1&&
+        G->CountFX(FDreamDebris::Casing)==(I==Rook?0:1);
     switch(Stage)
     {
         case 654:return G->CountFX(FDreamDebris::Fog)>0&&!G->CountFX(FDreamDebris::Canister);

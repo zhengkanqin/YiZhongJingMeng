@@ -12,13 +12,13 @@ namespace CampusKeys
             {EKeys::Left,TEXT("向左看")},{EKeys::Right,TEXT("向右看")},{EKeys::V,TEXT("自由镜头")},{EKeys::LeftControl,TEXT("镜头下降")}
         };
         static const FBinding Visit[]={
-            {EKeys::E,TEXT("互动 / 翻开试卷")},{EKeys::Q,TEXT("吊扇 / 镜头下降")},{EKeys::L,TEXT("手电筒")},
+            {EKeys::E,TEXT("互动 / 翻卷 / 持枪长按右倾")},{EKeys::Q,TEXT("吊扇 / 下降 / 持枪长按左倾")},{EKeys::L,TEXT("手电筒")},
             {EKeys::M,TEXT("校园地图")},{EKeys::T,TEXT("切换时段")},{EKeys::F,TEXT("室内总灯")},{EKeys::B,TEXT("环境音效")},
             {EKeys::G,TEXT("画质预设")},{EKeys::H,TEXT("隐藏界面")},{EKeys::P,TEXT("拍照")},{EKeys::Home,TEXT("回到校门")},
-            {EKeys::Tab,TEXT("打开行囊")},{EKeys::X,TEXT("收起装备")},{EKeys::N,TEXT("练习靶")}
+            {EKeys::Tab,TEXT("打开背包")},{EKeys::X,TEXT("收起装备")},{EKeys::N,TEXT("练习靶")}
         };
         static const FBinding Gear[]={
-            {EKeys::LeftMouseButton,TEXT("使用 / 轻击 / 低抛")},{EKeys::RightMouseButton,TEXT("瞄准 / 重击 / 高抛")},
+            {EKeys::LeftMouseButton,TEXT("使用 / 轻击 / 低抛")},{EKeys::RightMouseButton,TEXT("瞄准 / 重击 / 高抛 / 食用")},
             {EKeys::R,TEXT("换弹")},{EKeys::I,TEXT("检视")},{EKeys::One,TEXT("快捷栏一")},
             {EKeys::Two,TEXT("快捷栏二")},{EKeys::Three,TEXT("快捷栏三")},{EKeys::Four,TEXT("暮隼 M-41")},
             {EKeys::Five,TEXT("鸣雷")},{EKeys::Six,TEXT("流岚")},{EKeys::Seven,TEXT("力场符")},

@@ -8,6 +8,7 @@
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Materials/MaterialExpressionCustom.h"
+#include "Materials/MaterialExpressionDepthFade.h"
 #include "Materials/MaterialExpressionTime.h"
 #include "Materials/MaterialExpressionCameraVectorWS.h"
 #include "Materials/MaterialExpressionVertexNormalWS.h"
@@ -183,24 +184,37 @@ UMaterial* MakeMaterial(FInput& IO,bool ReuseDisplayTexture=false)
         Tex->Texture=Normal;Tex->SamplerType=SAMPLERTYPE_Normal;
         if(Key==TEXT("lake"))
         {
+            // One broad colour field across the lake, independent of normal tiling.
+            auto* Field=Node<UMaterialExpressionTextureCoordinate>(Mat,-1280,-180);
+            Field->UTiling=.122f;Field->VTiling=.122f;
+            Diffuse->Coordinates.Connect(0,Field);
             auto* Flow=Node<UMaterialExpressionPanner>(Mat,-930,510);
-            Flow->SpeedX=.014f;Flow->SpeedY=.009f;
+            Flow->SpeedX=.011f;Flow->SpeedY=.016f;
             Tex->Coordinates.Connect(0,Flow);
-        }
-        if(Key==TEXT("lake"))
-        {
             auto* Other=Node<UMaterialExpressionTextureSample>(Mat,-715,890);
             Other->Texture=Normal;Other->SamplerType=SAMPLERTYPE_Normal;
-            auto* UV=Node<UMaterialExpressionTextureCoordinate>(Mat,-1250,890);
-            UV->UTiling=1.82f;UV->VTiling=1.32f;
-            auto* Flow=Node<UMaterialExpressionPanner>(Mat,-967,885);
-            Flow->SpeedX=-.011f;Flow->SpeedY=.014f;
-            Flow->Coordinate.Connect(0,UV);
-            Other->Coordinates.Connect(0,Flow);
-            auto* Sum=Node<UMaterialExpressionAdd>(Mat,-458,580);
-            Sum->A.Connect(0,Tex);Sum->B.Connect(0,Other);
-            auto* N=Node<UMaterialExpressionNormalize>(Mat,-260,580);
-            N->VectorInput.Connect(0,Sum);
+            auto* UV=Node<UMaterialExpressionTextureCoordinate>(Mat,-1490,890);
+            auto* Clock=Node<UMaterialExpressionTime>(Mat,-1490,1100);
+            auto* CrossWind=Node<UMaterialExpressionCustom>(Mat,-1040,883);
+            CrossWind->OutputType=CMOT_Float2;
+            CrossWind->Inputs.SetNum(2);
+            CrossWind->Inputs[0].InputName=TEXT("Coord");CrossWind->Inputs[0].Input.Connect(0,UV);
+            CrossWind->Inputs[1].InputName=TEXT("T");CrossWind->Inputs[1].Input.Connect(0,Clock);
+            CrossWind->Code=TEXT("return float2(Coord.x-1.72*Coord.y,1.72*Coord.x+Coord.y)+float2(-.022,.012)*T;");
+            Other->Coordinates.Connect(0,CrossWind);
+            auto* N=Node<UMaterialExpressionCustom>(Mat,-379,565);
+            N->OutputType=CMOT_Float3;
+            N->Inputs.SetNum(4);
+            N->Inputs[0].InputName=TEXT("Swell");N->Inputs[0].Input.Connect(0,Tex);
+            N->Inputs[1].InputName=TEXT("Chop");N->Inputs[1].Input.Connect(0,Other);
+            N->Inputs[2].InputName=TEXT("Here");N->Inputs[2].Input.Connect(0,Node<UMaterialExpressionWorldPosition>(Mat,-1040,1250));
+            N->Inputs[3].InputName=TEXT("T");N->Inputs[3].Input.Connect(0,Clock);
+            // Convert both slopes into the same tangent basis. The tiny bow
+            // waves die out within two metres of the paper boat.
+            N->Code=TEXT("float2 q=(Here.yx-float2(10735,27635))*.01; float r=max(.01,length(q));")
+                TEXT("float2 slope=Swell.xy+.44*float2(.5*Chop.x+.866*Chop.y,.5*Chop.y-.866*Chop.x);")
+                TEXT("slope+=.058*(q/r)*sin(r*34.-T*4.8)*smoothstep(.04,.24,r)*(1.-smoothstep(.27,1.94,r));")
+                TEXT("return normalize(float3(slope,1.));");
             MD->Normal.Connect(0,N);
         }
         else MD->Normal.Connect(0,Tex);
@@ -212,7 +226,51 @@ UMaterial* MakeMaterial(FInput& IO,bool ReuseDisplayTexture=false)
     if(Key==TEXT("wood")) Gloss=.48f;
     if(Key==TEXT("terrazzo")) Gloss=.35f;
     if(Key==TEXT("marble")||Key==TEXT("vein")) Gloss=.46f;
-    if(Key==TEXT("lake")) {Gloss=.22f;Metal=.41f;}
+    if(Key==TEXT("lake"))
+    {
+        Gloss=.113f;
+        MD->Specular.Connect(0,Float(.37f,-305,291));
+    }
+    if(Key==TEXT("LakeLight"))
+    {
+        MD->EmissiveColor.Connect(0,Scale(Albedo,Float(.88f,-610,218),-298,218));
+        Gloss=.37f;
+    }
+    if(Key==TEXT("LakeFish"))
+    {
+        Mat->SetShadingModel(MSM_Unlit);
+        MD->EmissiveColor.Connect(0,Scale(Albedo,Float(.57f,-610,218),-298,218));
+        auto* Swim=Node<UMaterialExpressionCustom>(Mat,-456,433);
+        Swim->OutputType=CMOT_Float3;
+        Swim->Inputs.SetNum(2);
+        Swim->Inputs[0].InputName=TEXT("Rest");
+        auto* Rest=Node<UMaterialExpressionWorldPosition>(Mat,-910,387);
+        Rest->WorldPositionShaderOffset=WPT_ExcludeAllShaderOffsets;
+        Swim->Inputs[0].Input.Connect(0,Rest);
+        Swim->Inputs[1].InputName=TEXT("T");
+        Swim->Inputs[1].Input.Connect(0,Node<UMaterialExpressionTime>(Mat,-901,589));
+        Swim->Code=TEXT("float2 p=(Rest.yz-float2(8140.,-620.))*.01; float t=T*.64+p.x*.85+p.y*.94;")
+            TEXT("return float3(0.,22.*sin(t*.47),7.5*sin(t)+1.4*sin(p.x*6.+T*3.3));");
+        MD->WorldPositionOffset.Connect(0,Swim);
+    }
+    if(Key==TEXT("LakeDepth"))
+    {
+        Mat->SetShadingModel(MSM_Unlit);
+        auto* Rays=Node<UMaterialExpressionCustom>(Mat,-456,380);
+        Rays->OutputType=CMOT_Float3;
+        Rays->Inputs.SetNum(2);
+        Rays->Inputs[0].InputName=TEXT("Here");
+        Rays->Inputs[0].Input.Connect(0,Node<UMaterialExpressionWorldPosition>(Mat,-901,376));
+        Rays->Inputs[1].InputName=TEXT("T");
+        Rays->Inputs[1].Input.Connect(0,Node<UMaterialExpressionTime>(Mat,-901,611));
+        Rays->Code=TEXT("float2 p=float2(Here.y-8140.,Here.z+900.)*.01; float h=saturate(p.y/5.6);")
+            TEXT("float k=p.x-.31*p.y+.084*sin(T*.5+p.y*1.4+p.x*2.3);")
+            TEXT("float rays=.54+.23*cos(8.*k+sin(T*.3+k*4.3))+.16*sin(k*19.+T*.19)+.07*sin(k*33.-T*.5);")
+            TEXT("float2 s=p*float2(7.,14.); float a=sin(s.x+sin(s.y+T*.7)+T*.72)+cos(s.y+sin(s.x*.86-T*.5));")
+            TEXT("float glint=pow(saturate(1.-abs(a)*1.8),4.)*.23;")
+            TEXT("return float3(.003,.024,.062)+float3(.09,.68,.65)*h*h*(.44+rays*1.72+glint);");
+        MD->EmissiveColor.Connect(0,Rays);
+    }
     if(Key==TEXT("Bark") || Key==TEXT("Linen")) Gloss=.895f;
     if(Key==TEXT("DiningTile")) Gloss=.30f;
     if(Key==TEXT("EveningGlass"))
@@ -568,12 +626,13 @@ void Place(UWorld* World,const FChunk& C)
     if(C.Visual==2||C.Visual>=6)Comp->bAffectDistanceFieldLighting=false;
     Item->SetActorLabel(C.Label);
     Item->Tags.Add(FName(*C.Name));
+    if(C.Name==TEXT("LakeStudy"))Item->SetActorHiddenInGame(true);
     FString Group=TEXT("Campus/Architecture");
     if(C.Visual==3||C.Visual>=6)Group=TEXT("Campus/Interiors");
     if(C.Visual==1||C.Visual==2)Group=TEXT("Campus/Trees");
     if(C.Visual==9)Group=TEXT("Campus/Landscape/Grass");
     if(C.Visual==4)Group=TEXT("Campus/Horizon");
-    if(C.Name==TEXT("Ground")||C.Name==TEXT("Perimeter")||C.Name==TEXT("Lake")||C.Name==TEXT("Plaza"))Group=TEXT("Campus/Landscape");
+    if(C.Name==TEXT("Ground")||C.Name==TEXT("Perimeter")||C.Name==TEXT("Lake")||C.Name==TEXT("LakeGarden")||C.Name==TEXT("Plaza"))Group=TEXT("Campus/Landscape");
     Item->SetFolderPath(FName(*Group));
 }
 void Lighting(UWorld* World)
@@ -723,7 +782,10 @@ int32 MakeDoorProps(const FString& File)
         const FString Id=Input.Text();
         const int32 Images=Input.Num();
         if(Images!=0)return 33;
-        UMaterial* M=LoadObject<UMaterial>(nullptr,*(TEXT("/Game/Campus/Materials/M_")+Id+TEXT(".M_")+Id));
+        // Share the textured blued and brushed steel finishes with the other props.
+        const bool Steel=Id==TEXT("Oxide")||Id==TEXT("SilkSteel");
+        const TCHAR* Folder=Steel?TEXT("/Game/Campus/Props/M_"):TEXT("/Game/Campus/Materials/M_");
+        UMaterial* M=LoadObject<UMaterial>(nullptr,*(Folder+Id+TEXT(".M_")+Id));
         if(!M)return 34;
         Materials.Add(M);
     }
@@ -797,7 +859,9 @@ int32 UCampusBuildCommandlet::Main(const FString& Params)
         {
             const int64 Start=Input.Raw->Tell();
             const FString Id=Input.Text();
-            if(Landscape&&(Id==TEXT("Spray")||Id==TEXT("leaf")||Id==TEXT("Bark")||Id==TEXT("GrassTips")||Id==TEXT("grass")))
+            if((Only.Contains(TEXT("Lake"))&&(Id==TEXT("lake")||Id==TEXT("LakeLight")||Id==TEXT("LakeDepth")||Id==TEXT("LakeFish")))||
+               (Only.Contains(TEXT("Ying_Desks"))&&Id==TEXT("print_notes"))||
+               (Landscape&&(Id==TEXT("Spray")||Id==TEXT("leaf")||Id==TEXT("Bark")||Id==TEXT("GrassTips")||Id==TEXT("grass"))))
             {
                 Input.Raw->Seek(Start);
                 Materials.Add(MakeMaterial(Input));

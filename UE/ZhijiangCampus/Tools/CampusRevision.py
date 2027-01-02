@@ -128,7 +128,16 @@ def materialize(label,materials,matid,tint,section=None):
         n/=np.linalg.norm(n,axis=1)[:,None]
         uv=np.stack([np.where(axis==0,pos[:,1],pos[:,0]),-np.where(axis==2,pos[:,1],pos[:,2])],1)/SURFACE_SIZE.get(key,2.1)
         tris=np.concatenate([np.stack([q,q+j,q+j+1],1) for j in range(1,max(count)-1) for q in [base[count>j+1]]])
-        sec[key].append((pos[:,[1,0,2]],n[:,[1,0,2]],uv,color,tris))
+        if m=='t_rim' and label.startswith(('Ying_','Hui_','Cui_')):
+            # Use the slab itself as the finish. The soffit and fascia retain
+            # their painted finish and no second plane can fight the floor.
+            floor=n[tris[:,0],2]>.99
+            if floor.any():
+                ids,idx=np.unique(tris[floor],return_inverse=True)
+                sec['terrazzo'].append((pos[ids][:,[1,0,2]],n[ids][:,[1,0,2]],pos[ids,:2]*[.33,-.33],
+                                        linear('c6c5be'),idx.reshape(-1,3)))
+                tris=tris[~floor]
+        if len(tris):sec[key].append((pos[:,[1,0,2]],n[:,[1,0,2]],uv,color,tris))
     return sec
 
 def transform(x=0,y=0,z=0,yaw=0,sx=1,sy=1,sz=1):
@@ -195,6 +204,24 @@ def lettering():
             ball(gen.choice(('privet','boxwood','privet')),x,y,.393+gen.uniform(-.026,.015),.182,.18,.148,7)
 
 def shared_edits(ident,m,vv,no,faces,color):
+    if ident.endswith('_Walls'):
+        # The source classroom is a stand-alone sample. Each of its end walls
+        # occupies both halves of a partition. Keep only the room's own half so
+        # that the next instance can meet it without duplicating exposed faces.
+        cx,cy,_,length=templates[ident.split('_')[0]]
+        if m=='t_wall':
+            vv=vv.copy()
+            vv[:,0]=np.clip(vv[:,0],cy,cy+length)
+        if m in ('c_panel','c_grout'):
+            # The new doorway has a fixed width even when this room is scaled.
+            # Fit this side of the dado to the actual jambs in panel_bay().
+            faces=faces[~(vv[faces,1]>cx+4.8).all(1)]
+    if ident=='Windows' and m=='d_wall':
+        # A dorm bay has a 4.44 m pitch. Split the shared wall on its grid
+        # line and take the top course into the underside of the next slab.
+        vv=vv.copy()
+        vv[:,0]=np.clip(vv[:,0],15.54-2.22,15.54+2.22)
+        vv[vv[:,2]>3.43,2]=3.462
     if ident=='Gate' and m=='ink':
         old=(np.abs(vv[faces,0]-.65)<.0003).all(1)&(np.abs(vv[faces,1])<3.61).all(1)&(vv[faces,2]>10.7).all(1)
         assert old.sum()>20
@@ -255,22 +282,52 @@ def plaque(x,y,z,txt):
     box('bronze',x+.212,y,z+2.835,.012,w-.058,.011)
     K.sign('t_ivory',txt,x+.22,y,z+2.977,w-.196,.216,pi*.5)
 
+DOOR_CLEAR=1.14
+DOOR_JAMB=.075
+DOOR_ROUGH=DOOR_CLEAR+2*DOOR_JAMB
+
+def school_frame(x,y,z,core=False):
+    """Fixed steel lining and rebated stop. CampusDoors owns the moving leaf."""
+    head=2.2795 if core else 2.31
+    top=2.737 if core else 2.756
+    depth=.318 if core else .302
+    def part(mat,u,v,h,w,d,t):
+        # u runs across the opening, positive v faces the corridor.
+        if core:box(mat,x+u,y-v,z+h,w,d,t)
+        else:box(mat,x+v,y+u,z+h,d,w,t)
+    for s in (-1,1):
+        part('iron',s*(DOOR_CLEAR+DOOR_JAMB)/2,0,top/2,DOOR_JAMB,depth,top)
+        part('rail',s*(DOOR_CLEAR+.102)/2,depth/2,top/2,.019,.012,top)
+        part('blackedge',s*(DOOR_CLEAR-.045)/2,.055,head/2,.045,.03,head)
+    part('blackedge',0,.055,head-.01,DOOR_CLEAR-.09,.03,.02)
+    part('iron',0,0,head+.043,DOOR_CLEAR,depth-.012,.086)
+    part('iron',0,0,top-.042,DOOR_CLEAR,depth-.016,.084)
+    part('c_clear',0,0,(head+top)/2,DOOR_CLEAR,.017,top-head-.15)
+    part('rail',0,0,(head+top)/2,.044,.096,top-head-.15)
+
 def panel_bay(x,y,d,z,side,f,text):
-    # Keep the source jambs, transoms and mullions. CampusDoors now supplies the
-    # moving leaves and handles. Static leaves also carried permanent collision.
     oldsign=T.sign;oldbox=T.box;olddoor=T.door
     def walls(m,*args):
         if m!='t_sign':oldbox(m,*args)
     def frame(x,y,z,w=1.32,opened=False):
         if not opened:return olddoor(x,y,z,w,False)
+        school_frame(x,y,z)
+        if text in ('阅览','化学实验室'):return
+        # Line both returns all the way to the frame. The long panel follows
+        # the sill, while the short one dies into the transverse partition.
         for s in (-1,1):
-            oldbox('t_jamb',x,y+s*(w*.5+.038),z+1.18,.25,.08,2.36)
-        oldbox('t_jamb',x,y,z+2.36,.25,w+.16,.098)
-        oldbox('t_transom',x,y,z+2.55,.057,w,.30)
-        oldbox('t_jamb',x,y,z+2.71,.24,w+.16,.07)
+            span=(1.36-.107 if s==(1 if side else -1) else d-1.36)-w/2
+            centre=y+s*(w+span)/2
+            oldbox('c_panel',x-.138,centre,z+.722,.074,span,1.17)
+            oldbox('t_plinth',x-.153,centre,z+.092,.065,span,.144)
+            for j in (1,2,3):
+                oldbox('c_grout',x-.176,centre,z+.32*j,.008,span,.006)
+            count=max(1,round(span/.61))
+            for j in range(1,count):
+                oldbox('c_grout',x-.175,centre+span*(j/count-.5),z+.72,.008,.006,1.15)
     try:
         T.sign=lambda *a:None;T.box=walls;T.door=frame
-        _facade(x,y,d,z,2+side,f,True)
+        _facade(x,y,d,z,2+side,f,True,door_width=DOOR_ROUGH)
     finally:T.sign=oldsign;T.box=oldbox;T.door=olddoor
     plaque(x+3.48,y+(d-1.36 if side else 1.36),z,text)
 
@@ -355,23 +412,22 @@ def wings(rooms,reading):
                         short_room(u,y,p,z,f)
                         reading.append(transform(u-1.55,y,z,sy=p/6.08))
                 T.classroom_bay=fill
-                T.edition(x,front,d,total,4,name,j==int(idx!=1),idx,bool(j))
+                T.edition(x,front,d,total,4,name,j==int(idx!=1),idx,bool(j),connected=True)
                 group(label)
-                # Guard the half landing at the glazed end of each bridge.
-                if j:
-                    for f in (1,2):
-                        h=.12+FLOOR*f
-                        for t in (-1,1):
-                            u=x-6.59
-                            box('band',u,front+d*.5+t*d*.25,h+.38,.18,d*.5,.76)
-                            box('white',u,front+d*.5+t*d*.25,h+.784,.213,d*.5,.06)
-                        box('steel',x-6.59,front+d*.5,h+1.002,.054,d,.049)
                 for f in range(4):
                     h=.12+FLOOR*f
+                    bridge=f in (1,2)
+                    if j and bridge:
+                        box('t_tube',x-1.83,front+.603,h+3.405,1.263,.209,.063)
                     for s in (-1,1):
+                        if bridge and ((s<0)==bool(j)):continue
                         box('t_plinth',x+s*6.48,front+d*.5,h+.088,.061,d,.147)
-                    K.sign('t_sign',str(f+1)+'F',x+6.469,front+.5*d,h+2.37,1.19,.51,-pi*.5)
+                    side_portal=bridge and not j
+                    K.sign('t_sign',str(f+1)+'F',x+6.469,front+(.78 if side_portal else .5*d),
+                           h+2.37,1.01 if side_portal else 1.19,.51,-pi*.5)
                 K.G[target]=K.G.pop(label)
+            T.crosswalk(west+T.HALF,east-T.HALF,front+.5*d,4.103,3,name,idx,False,front_edge=front)
+            K.G[zone+'_Bridge']=K.G.pop(name+' · 前连廊')
     finally:
         T.room=oldroom;T.classroom_bay=_facade
 
@@ -381,13 +437,18 @@ def open_annex(label,x,a,b,width,stories,zone,offset,rooms):
     doorbay=5.89 if b-a>25 else 5.44
     n=2 if b-a>25 else 1
     d=(b-a-doorbay)/(2*n)
+    joint=next(front for key,_,_,_,front,_,_ in WINGS if key==zone)-b
     for f in range(stories):
         z=.12+f*FLOOR
+        # The front block is inset from the tall wing. A supported threshold
+        # closes the construction joint without moving the classrooms.
+        box('t_rim',x,b+joint/2,z-.108,width,joint,.217)
         if not f:box('t_rim',x,(a+b)/2,z-.108,width,b-a,.217)
         else:
             box('t_rim',x,(a+b+doorbay)/2,z-.108,width,b-a-doorbay,.217)
             box('t_rim',x+4.38,a+doorbay*.5,z-.108,4.82,doorbay,.217)
         if f<stories-1:T.stairs(x,a,doorbay,z,f)
+        elif f:T.gallery(x+2.018,a+doorbay/4,z,doorbay/2)
         for j in range(n):
             y=a+doorbay+2*j*d;num=(f+1)*100+offset+j
             rooms.append(roomdata(zone,num,x-1.55,y,z,2*d))
@@ -397,38 +458,47 @@ def open_annex(label,x,a,b,width,stories,zone,offset,rooms):
         for edge in [-6.61,6.61]:
             box('tile',x+edge,a+doorbay*.5,z+.468,.238,doorbay,.936)
             box('tile',x+edge,a+doorbay*.5,z+3.255,.238,doorbay,.84)
+            box('white',x+edge,a+doorbay*.5,z+FLOOR-.162,.383,doorbay,.362)
             T.window(x+edge,a+doorbay*.5,z+.926,doorbay-.57,1.91,cols=6,clear=True)
             for k in (-1,1):box('white',x+edge,a+doorbay*.5+k*(doorbay*.5-.146),z+1.839,.38,.319,3.678)
         for sign in (-1,1):
             for i in range(2*n+1):
                 box('white',x+sign*6.565,a+doorbay+d*i,z+1.89,.474,.434,3.78)
+        for i in range(2*n+1):
+            edge=a+doorbay+d*i
+            box('white',x+3.465,edge,z+1.89,.354,.297,3.78)
+            box('t_rim',x+5.136,edge,z+3.458,3.03,.307,.448)
+            box('white',x-1.55,edge,z+3.507,10.084,.304,.504)
         box('white',x,a,z+3.187,13.6,.28,1.168)
         box('tile',x-1.63,a,z+1.387,10.27,.22,2.774)
         for i in (-4.55,0):A.window(x+i,a-.137,z+1.918,3.44,1.773,4)
         if f:
-            box('tile',x+5.1,a,z+1.378,3.23,.226,2.747)
+            box('tile',x+5.093,a,z+1.384,3.253,.226,2.768)
             A.window(x+5.1,a-.133,z+1.926,2.29,1.716,4)
-            T.gallery(x+6.61,a+doorbay*.5,z,doorbay)
-            box('band',x+5.074,b,z+.481,3.194,.203,.961)
         else:
+            # The facade stops at +3.505 but the entrance jamb starts at
+            # +3.642. Return the brickwork behind the jamb and canopy.
+            box('white',x+3.568,a,z+1.326,.2,.258,2.652)
             for i in (3.69,6.54):box('t_jamb',x+i,a,z+1.323,.096,.198,2.647)
             box('t_jamb',x+5.114,a,z+2.574,2.963,.206,.138)
             box('t_sill',x+5.11,a-.625,z-.055,3.09,1.334,.104)
             box('white',x+5.11,a-.789,z+2.828,3.528,2.102,.21)
-            roof('roof',x+5.11,a-.789,z+2.943,3.571,2.157,.498)
+            roof('roof',x+5.11,a-.789,z+2.931,3.571,2.157,.498)
         if width>14:
             for sign in (-1,1):
-                box('tile',x+sign*(width/2-.1),(a+b)/2,z+1.89,.209,b-a,3.78)
-                for k in range(3):
-                    T.window(x+sign*(width/2-.151),a+(k+.5)*(b-a)/3,z+.979,(b-a)/3-1.213,1.96,cols=6)
-                for y in (a,b):box('white',x+sign*8.06,y,z+1.865,2.688,.233,3.735)
+                plane=x+sign*(width/2-.1)
+                lights=[(a+(k+.5)*(b-a)/3,(b-a)/3-1.213,z+.979,1.96) for k in range(3)]
+                wall_with_openings('tile','x',plane,z,z+FLOOR,lights,a,b,.209)
+                for mid,w,sill,height in lights:
+                    T.window(plane,mid,sill,w,height,cols=6,clear=True)
+                for y in (a,b):box('white',x+sign*8.044,y,z+1.865,2.708,.233,3.735)
     top=.12+stories*FLOOR
     box('white',x,(a+b)/2,top-.023,width+.501,b-a+.26,.339)
-    if stories==2:roof('roof',x,(a+b)/2,top+.162,width+.725,b-a+.429,1.561)
+    if stories==2:roof('roof',x,(a+b)/2,top+.144,width+.725,b-a+.429,1.561)
     else:
         for s in (-1,1):
-            box('roof',x+s*(width/2-.646),(a+b)/2,top+.24,1.815,b-a+.238,.163)
-            box('roof',x,(a+b)/2+s*((b-a)/2-.852),top+.28,width+.574,1.902,.158)
+            box('roof',x+s*(width/2-.646),(a+b)/2,top+.211,1.815,b-a+.238,.163)
+            box('roof',x,(a+b)/2+s*((b-a)/2-.852),top+.224,width+.574,1.902,.176)
 
 def additions(rooms):
     for idx,(zone,_,west,east,front,_,_) in enumerate(WINGS):
@@ -461,11 +531,22 @@ def centre_wings(rooms):
             else:
                 box('white',origin+3*MAIN_D,192.01,h-.131,6*MAIN_D,16.38,.262)
                 box('white',stair+.5*STAIR_W,186.143,h-.131,STAIR_W,4.76,.262)
+                # Bridge the last 30 mm from the tower landing to the slab.
+                box('white',s*19.985,192.01,h-.131,.03,16.38,.262)
+            box('white',s*19.965,193.159,h+2.05,.14,13.536,4.1)
             if f<3:
                 group('Turn')
                 T.stairs(1.55,0,STAIR_W,0,f)
                 moveparts('Turn',(0,0,0),(stair,MAIN_N,h),fx=MAIN_WID,fz=MAIN_H,angle=-pi/2)
                 merge('Turn',target)
+            else:
+                # Cap the empty half of the final stair opening.
+                u=stair+STAIR_W*.25
+                box('band',u,188.416,h+.464,STAIR_W/2,.171,.928)
+                box('white',u,188.416,h+.956,STAIR_W/2,.222,.087)
+                box('rail',u,188.416,h+1.114,STAIR_W/2,.066,.058)
+                for k in range(5):
+                    cyl('rail',stair+.071+k*.73,188.416,h+1.036,.023,.164,8)
             for room in range(3):
                 x=origin+room*2*MAIN_D
                 number=(f+1)*100+(room+1 if s==1 else 6-room)
@@ -483,7 +564,7 @@ def centre_wings(rooms):
             # Stairwell exterior walls. Full glass on the north-facing mid landing.
             for y in (199.866,):
                 box('tile',stair+.5*STAIR_W,y,h+.59,STAIR_W,.271,1.18)
-                box('tile',stair+.5*STAIR_W,y,h+3.508,STAIR_W,.271,1.18)
+                box('tile',stair+.5*STAIR_W,y,h+3.509,STAIR_W,.271,1.182)
                 for u in (stair+.38,stair+STAIR_W-.38):
                     box('tile',u,y,h+2.112,.76,.271,1.946)
                 group('StairFrame')
@@ -491,17 +572,21 @@ def centre_wings(rooms):
                 moveparts('StairFrame',(0,0,0),(stair+.5*STAIR_W,y,h+1.165),angle=-pi/2)
                 merge('StairFrame',target)
             end=s*59.56
-            box('tile',end,193.948,h+1.968,.258,12.21,3.937)
+            # The stair void has no intermediate floor against the end
+            # elevation. Continue the wall across the full storey height.
+            box('tile',end,193.948,h+2.05,.258,12.21,4.1)
             for j in (0,1):
                 A.window(end+s*.158,191.064+5.827*j,h+2.252,3.39,1.755,4,s*pi*.5)
-            box('white',stair+.5*STAIR_W,193.99,h+3.804,STAIR_W,12.17,.412) if f==3 else None
-            box('t_wall',stair+.5*STAIR_W,199.278,h+3.722,STAIR_W,.923,.211)
+            if f==3:box('white',stair+.5*STAIR_W,193.99,h+3.804,STAIR_W,12.17,.412)
+            box('white',stair+.5*STAIR_W,199.806,h+3.936,STAIR_W,.508,.328)
             box('t_sign',end-s*.15,189.675,h+2.134,.068,1.081,.751)
             K.sign('t_ivory',str(f+1)+'F',end-s*.188,189.675,h+2.134,.829,.426,-s*pi*.5)
             if f:
                 box('band',s*39.8,183.79,h+.469,MAIN_W,.223,.935)
                 box('white',s*39.8,183.79,h+.977,MAIN_W,.303,.128)
                 box('rail',s*39.8,183.79,h+1.17,MAIN_W,.058,.061)
+                for k in range(8):
+                    cyl('rail',left+(k+.5)*4.95,183.79,h+1.093,.022,.164,8)
                 box('band',s*59.54,185.827,h+.488,.236,3.97,.975)
                 box('white',s*59.54,185.827,h+1.008,.287,3.97,.128)
             box('white',s*39.8,183.79,h+3.641,39.76,.478,.681)
@@ -509,6 +594,10 @@ def centre_wings(rooms):
             x=left+4.95*j
             box('white',x,183.79,DECK+8.19,.457,.481,16.38)
             box('plinth',x,183.794,DECK+.264,.513,.517,.536)
+        for j in range(7):
+            # Door-side returns run from the apron into the roof slab. Use
+            # the classroom grid here, not the wider arcade column pitch.
+            box('white',origin+j*MAIN_D,MAIN_N-5.03*MAIN_WID,DECK+8.19,.321,.396,16.38)
         for x in [origin+j*MAIN_D for j in range(7)]+[s*59.56]:
             box('white',x,199.941,DECK+8.174,.428,.513,16.348)
             cyl('rail',x+.06,200.251,DECK+8.172,.062,16.34,8)
@@ -666,7 +755,7 @@ def chemistry():
     for j in range(17):
         box('mortar',0,.293+.652*j,.031,13.014,.007,.003)
     box('c_panel',-6.472,length*.5,.471,.094,length-.4,.882)
-    box('c_panel',6.472,length*.5,.664,.094,length-4.852,1.191)
+    box('c_panel',6.472,length*.5,.664,.094,length-2*(1.36+DOOR_ROUGH/2),1.191)
     # pleated, softly gathered curtains
     beam('rail',(-6.178,.27,3.34),(-6.178,length-.27,3.34),.027,12)
     for i,(v,w) in enumerate(((.801,1.01),(2.063,1.35),(5.44,1.304),(9.427,1.13),(10.341,.704))):
@@ -915,6 +1004,8 @@ class Remodel:
                 for n,(v,no,uv,c,f) in enumerate(items):
                     items[n]=(v-np.array([y,x,z],'f'),no,uv,c,f)
             places=self.instances[parts[0]]
+            import ClassroomFurniture
+            ClassroomFurniture.rebuild(parts[0],parts[1],sec,L)
             vis=3 if parts[1]=='Walls' else 6
         if label in ('Windows','Dorm','Quilts'):
             for items in sec.values():
@@ -978,7 +1069,7 @@ def residence(placements):
                 box('d_sun',0,y,z+3.352,1.198,.273,.035)
         # Stairs: one landing and two flights, access from the corridor at the near end.
         if f<4:
-            box('d_white',-9.054,-20.024,z+1.766,3.925,4.071,.219)
+            box('d_white',-9.054,-20.018,z+1.766,3.925,4.218,.219)
             for j in range(2):
                 u,v=(-1.46,-7.16) if j==0 else (-7.16,-1.46)
                 start=z+.12+j*1.75
@@ -986,13 +1077,17 @@ def residence(placements):
                 for k in range(12):
                     x=u+(v-u)*(k+.5)/12
                     h=start+1.75*(k+1)/12
-                    box('d_cool',x,y,h-.111,.479,1.857,.223)
+                    box('d_cool',x,y,h-.111,.475,1.857,.223)
                     box('d_floor',x,y,h,.474,1.853,.014)
                 y+=.87 if j==0 else -.87
                 beam('d_rail',(u,y,start+1.056),(v,y,start+2.806),.037,9)
                 for k in range(5):
                     cyl('d_ladder',u+(v-u)*k/4,y,start+.523+1.75*k/4,.024,1.044,8)
-        box('d_white',-1.549,-20.026,z+3.121,.228,4.05,.62)
+        # The stairwell is cut out of the upper slab. Its returns have to
+        # reach the end facade and the first room, including at the header.
+        box('d_white',-1.549,-20.026,z+3.138,.228,4.394,.668)
+        box('d_wall',-6.28,-17.867,z+1.781,9.481,.218,3.36)
+        box('d_white',-1.522,-22.126,z+1.782,.225,.261,3.36)
         box('d_ink',-1.392,-20.026,z+3.074,.112,1.043,.37)
         K.sign('d_white',str(f+1)+'F',-1.329,-20.026,z+3.061,.721,.258,pi*.5)
         if f==4:
@@ -1004,11 +1099,11 @@ def residence(placements):
                 if s<0 and j==0:continue
                 for a in (-1,1):
                     y=m+a*1.435
-                    box('d_wall',1.519*s,y,z+1.788,.212,1.57,3.321)
+                    box('d_wall',1.519*s,y,z+1.788,.212,1.57,3.344)
                     box('d_half',1.487*s,y,z+.659,.183,1.576,1.111)
                     box('d_base',1.464*s,y,z+.193,.159,1.578,.133)
                     box('d_frame',1.52*s,m+.63*a,z+1.31,.221,.056,2.4)
-                box('d_wall',1.522*s,m,z+2.946,.219,1.316,.991)
+                box('d_wall',1.522*s,m,z+2.957,.219,1.316,1.012)
                 box('d_frame',1.519*s,m,z+2.431,.225,1.316,.09)
                 # The room entry is fitted with a single swing leaf at runtime.
                 num=100*(f+1)+j+(1 if s==1 else 10)
@@ -1041,6 +1136,17 @@ def upper_dining():
         a,b=sorted((cx+23.71*s,cx+26.794*s))
         slab(a,b,242.74,243.982)
         slab(a,b,253.703,282.26)
+        # Return the floor around the 2.58 m stair landing and continue the
+        # perimeter beam under the upper glazing. Keep the treads uncovered.
+        for lo,hi in ((23.71,23.84),(26.42,26.794)):
+            slab(*sorted((cx+s*lo,cx+s*hi)),243.982,253.703)
+        for j in (1,2):
+            x=cx+s*26.57
+            y=243.004+5.57*j
+            box('white',x,y,1.978,.412,.601,3.964)
+            box('plinth',x,y,.309,.472,.657,.637)
+        box('white',cx+s*25.13,243.951,4.92,2.636,.173,.958)
+        box('darkedge',cx+s*25.13,243.951,5.43,2.695,.199,.072)
         xlo=cx+s*23.711
         for k in range(11):cyl('rail',xlo,244.121+.763*k,4.987,.034,1.087,8)
         for h in (.47,1.068):box('iron',xlo,247.927,floor+h,.08,7.724,.064)
@@ -1072,6 +1178,8 @@ def upper_dining():
             T.window(x,245.77+5.57*j,5.492,4.961,2.764,cols=7,clear=True,hi=True)
     box('white',cx,262.5,8.792,53.59,39.52,.51)
     box('frame',cx,262.5,9.11,53.59,39.52,.19)
+    for x in (-161.68,-158.98,-156.28,cx-2.21,cx+2.21):
+        box('iron',x,242.742,4.697,.091,.39,.284)
     box('ink',-158.98,242.49,4.23,7.93,.298,2.34)
     K.sign('flag','文明用餐',-158.98,242.311,4.62,5.3,.572)
     K.sign('yellow','爱惜粮食',-158.98,242.311,3.803,5.3,.572)
@@ -1143,6 +1251,7 @@ def link_passage():
     T.box=hollow
     try:T.crosswalk(-94.,-65.2,260.65,4.103,3,'文萃楼',2,1)
     finally:T.box=original
+    box('white',-94.+4.532,260.65,.12+3*FLOOR+.112,9.068,4.165,.244)
     K.G['Cui_Walk']=K.G.pop('文萃楼 · 后连廊')
 
 def casework():
@@ -1428,6 +1537,9 @@ def hall_entries():
         for t in (-1,1):
             y=191+t*9.5
             glass_light(c,y,DECK+1.934,6.651,2.267,7,pi if t==1 else 0,'frame')
+            # Carry the upper window piers down over the two lobby returns.
+            for x in (s*3.036,s*10.741):
+                box('white',x,y,DECK+1.933,.318,.364,3.866)
             box('tile',c,y,DECK+.405,7.816,.244,.82)
             box('tile',c,y,DECK+3.497,7.816,.244,.872)
             for p in (-1,1):box('tile',c+p*3.685,y,DECK+1.907,.718,.244,2.283)

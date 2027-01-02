@@ -5,7 +5,7 @@ The conference room is documented on floor three. The other allocations are illu
 from math import pi, cos, sin
 import random
 from CampusRevision import (K, A, T, DECK, MAIN_WID, MAIN_H, STAIR_W, box, beam, cyl, ball, group, mesh,
-    colors, transform, moveparts, merge, wall_with_openings, glass_light)
+    colors, transform, moveparts, merge, wall_with_openings, glass_light, school_frame, DOOR_ROUGH)
 
 colors.update({
     'bluebrick':('tile','587687'), 'towerbelt':('grain','3d475e'),
@@ -34,17 +34,6 @@ def sign(txt,x,y,z,w=1.74):
     box('bronze',x,y-.043,z-.141,w-.095,.015,.012)
     K.sign('t_ivory',txt,x,y-.045,z,w-.16,.222)
 
-def through_door(x,y,z,w=1.91):
-    for s in (-1,1):
-        u=x+s*w*.5
-        box('mahogany',u,y,z+1.319,.09,.319,2.638)
-        # Leaves pivot in this frame at runtime, one instance for each side.
-    box('mahogany',x,y,z+2.32,w,.261,.081)
-    box('mahogany',x,y,z+2.688,w+.19,.326,.102)
-    box('c_clear',x,y,z+2.489,w,.027,.325)
-    box('mahogany',x,y,z+2.492,.076,.143,.296)
-    box('bronze',x,y,z+.009,w-.072,.191,.018)
-
 def main_elevation():
     group('CoreMasonry')
     # Facing the square and the lake, the two canopies have different signage.
@@ -59,6 +48,9 @@ def main_elevation():
                 box('towerbelt',x,191+s*12,DECK+z+2,1.04,1.11,4.)
                 box('white',x,191+s*12,DECK+z+3.44,1.14,1.2,.88)
                 box('plinth',x,191+s*12,DECK+z+.33,1.13,1.19,.71)
+            # Tie the outside column line back to each projecting slab.
+            for z in (4.1,8.2,20.5,24.6):
+                box('white',x,191+s*10.76,DECK+z-.403,.378,2.722,.369)
         box('white',0,191+s*12,DECK+8.14,22,1.89,.88)
         for x in [-8,-4,0,4,8]:box('band',x,191+s*13,DECK+8.16,.28,.22,.28)
         for x in [-2.31,2.31]:
@@ -78,7 +70,7 @@ def main_elevation():
                         u=a*6.927+b*1.688
                         glass_light(u,y,h+2.204,3.261,1.944,4,0,'c_frame',1)
                     wall_with_openings('bluebrick','y',y,h,h+3.848,[(a*6.927+b*1.688,3.251,h+1.237,1.935) for b in (-1,1)],a*6.927-3.64,a*6.927+3.64,.22)
-                    wall_with_openings('towerbelt','y',y,h,h+3.848,[(a*1.61,1.572,h,2.748)],a*1.527-1.661,a*1.527+1.661,.251)
+                    wall_with_openings('towerbelt','y',y,h,h+3.848,[(a*1.61,1.572,h,2.748)],min(0,a*3.188),max(0,a*3.188),.251)
                     for d in (-1,1):box('mahogany',a*1.61+d*.787,y,h+1.393,.107,.339,2.765)
                     box('mahogany',a*1.61,y,h+2.708,1.602,.342,.118)
                     box('mahogany',a*2.318,y+.616,h+1.34,.073,1.388,2.683)
@@ -101,6 +93,12 @@ def main_elevation():
                 else:glass_light(x,y,h+2.36,w+.05,2.009,round(w/.63),pi if s==1 else 0,'frame',2)
             for u in [-3,3,-10.712,10.712]:
                 box('white',u,y+.073*s,h+1.96,.641 if abs(u)<4 else .394,.407,4.12)
+    # The source display ends at y=180.38. Brackets connect its back to the
+    # spandrels at the third, fourth and fifth floor lines.
+    for h in (8.64,12.31,16.43):
+        for x in (-7.73,-3.87,0,3.87,7.73):
+            box('iron',x,180.943,DECK+h,.161,1.243,.212)
+            box('shade',x,181.325,DECK+h,.337,.154,.486)
     for f in range(1,7):
         h=DECK+FL*f
         box('white',0,191,h-.142,21.86,19.12,.284)
@@ -120,9 +118,9 @@ def stair_towers():
                     u=c+a*1.52
                     glass_light(u,y+i*.038,h+2.451,1.17,1.681,2,pi if i==1 else 0,'c_frame')
                     box('monitor',u,y+i*.013,h+3.057,1.128,.031,.409)
-                wall_with_openings('bluebrick','y',y,h,h+4.09,
+                wall_with_openings('bluebrick','y',y,h,h+FL,
                     [(c+t*1.52,1.172,h+1.612,1.686) for t in (-1,1)],c-3.195,c+3.195,.209)
-                for a in (-1,1):box('white',c+a*3.877,y,h+2.027,1.357,.192,4.096)
+                for a in (-1,1):box('white',c+a*3.877,y,h+FL/2,1.398,.239,FL)
                 box('towerbelt',c,y+i*.118,h+.277,9.19,.111,.558)
                 box('white',c,y+i*.161,h+.617,9.22,.141,.106)
             if f%2==0:
@@ -155,7 +153,7 @@ def stair_towers():
             # Narrow service cores protect the sides of the flights.
             for t in (-1,1):
                 u=c+t*3.636
-                box('ecru',u,195.939,h+2.04,1.622,14.922,4.092)
+                box('ecru',u,195.939,h+FL/2,1.622,14.922,FL)
                 box('tile',u,188.485,h+.626,1.638,.093,1.249)
                 box('band',u,188.439,h+1.269,1.654,.051,.046)
             sign(str(f+1)+' F',c+3.602,188.364,h+2.243,1.089)
@@ -197,19 +195,19 @@ def upper_rooms(tables,stacks):
         h=DECK+f*FL
         for x in (-8.28,-2.857,2.857,8.28):lit(x,183.882,h,1.54)
         box('ecru',0,193.658,h+1.947,.219,13.548,3.894)
-        wall_with_openings('ecru','y',ENTRY,h,h+3.916,[(s*5.428,1.922,h,2.714) for s in (-1,1)],-10.89,10.89)
+        wall_with_openings('ecru','y',ENTRY,h,h+3.916,[(s*5.428,DOOR_ROUGH,h,2.714) for s in (-1,1)],-10.89,10.89)
         for j in (-1,1):
             c=5.428*j
             use=USES[f][int(j>0)]
-            through_door(c,ENTRY,h)
+            school_frame(c,ENTRY,h,core=True)
             sign(use,c,ENTRY-.167,h+3.168)
             box('whitecoat',c,DESK,h+3.786,10.6,.236,.255)
             for x in (c-2.642,c+2.642):
                 for y in (189.366,193.556,197.827):
                     lit(x,y,h,1.517,.388)
-                box('t_plinth',x,186.761,h+.097,3.284,.073,.195)
-                box('c_panel',x,186.766,h+.678,3.284,.051,1.024)
-                box('band',x,186.727,h+1.203,3.304,.046,.048)
+                box('t_plinth',x,186.761,h+.097,3.994,.073,.195)
+                box('c_panel',x,186.766,h+.678,3.994,.056,1.024)
+                box('band',x,186.727,h+1.203,3.994,.046,.048)
             x=c-2.694
             # A glass-fronted notice board with a plain paper margin, no personal information.
             box('bronze',x,186.712,h+2.169,2.23,.12,1.325)
